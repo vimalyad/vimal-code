@@ -21,6 +21,8 @@ export function Drawer({ label, title, actions, header, busy, onClose, children 
     <div className="rq-body">{children}</div>
   </aside>;
 }
+/** Priced models that can write a reply. Embedding models are priced too, but only answer embedding calls. */
+export const replyModels = <T extends { model: string }>(prices: T[] = []) => prices.filter(price => !price.model.includes('embedding'));
 export const usageTone = (percent: number | null) => percent === null ? 'none' : percent >= 90 ? 'crit' : percent >= 70 ? 'warn' : 'good';
 export function Meter({ percent, tone = '', label }: { percent: number | null; tone?: string; label?: string }) {
   return <span className={'cu-meter ' + tone} {...(label ? { role: 'meter', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(percent ?? 0) } : { 'aria-hidden': true })}><i style={{ width: Math.max(0, Math.min(100, percent ?? 0)) + '%' }} /></span>;
