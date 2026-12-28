@@ -6,7 +6,7 @@ import { api, getSession } from '../shared/api';
 import { captureMessages, outcome } from './search';
 import { requestMessages, responseMessage, streamedMessage, type Message } from './transcript';
 
-const tabs = [['summary', 'Summary'], ['input', 'Conversation'], ['output', 'Response'], ['events', 'Events'], ['headers', 'Headers'], ['value', 'Usage & category']] as const;
+const tabs = [['summary', 'Summary'], ['session-summary', 'Session summary'], ['input', 'Conversation'], ['output', 'Response'], ['events', 'Events'], ['headers', 'Headers'], ['value', 'Usage & category']] as const;
 type Tab = typeof tabs[number][0];
 
 /** Side panel for one request. The list stays usable beside it, so it is not a modal dialog. */
@@ -46,10 +46,38 @@ export default function RequestDetail({ id, onClose, previous, next, tab, setTab
       {data.capture_status !== 'available' && <Notice>{captureMessages[String(data.capture_status)] || 'Capture status unavailable'}</Notice>}
       {(tab === 'summary' || (direct && tab === 'value')) && <Summary data={data} />}
       {(tab === 'input' || tab === 'output' || tab === 'headers') && <CaptureContent key={key + tab} id={id} section={tab} startedAt={data.capture_version} eventCount={Number(data.event_count) || 0} />}
+      {tab === 'session-summary' && <RequestSessionSummary key={key} id={id} />}
       {tab === 'events' && <Events key={key} id={id} eventCount={data.event_count} />}
       {!direct && tab === 'value' && <RequestValue key={key} id={id} />}
     </>}
   </Drawer>;
+}
+
+interface StoredSessionSummary {
+  state: 'direct' | 'no_session' | 'empty' | 'available';
+  status: string | null;
+  summary: string | null;
+  category: string | null;
+  summarizedThrough: string | null;
+}
+
+function RequestSessionSummary({ id }: { id: string }) {
+  const resource = useResource<StoredSessionSummary>('/admin/request-search/' + encodeURIComponent(id) + '/session-summary');
+  if (resource.loading) return <Loading />;
+  if (resource.error) return <Notice error>Could not load the session summary. {resource.error}</Notice>;
+  const data = resource.data;
+  if (!data) return null;
+  if (data.state === 'direct') return <Notice>Session summaries are unavailable for Direct API requests.</Notice>;
+  if (data.state === 'no_session') return <Notice>Session summary unavailable: this request has no recorded session ID.</Notice>;
+  const status = data.status?.replaceAll('_', ' ');
+  if (data.state === 'empty') return <Notice>No saved summary for this session.{status && <> Status: {status}.</>}</Notice>;
+  return <section className="rq-block">
+    <h3>Saved session summary</h3>
+    <p className="rq-text">{data.summary}</p>
+    <p className="cu-muted">{[status && 'Status: ' + status, data.category?.replaceAll('_', ' '),
+      data.summarizedThrough && 'Summarized through ' + date(data.summarizedThrough)].filter(Boolean).join(' · ')}</p>
+    {data.status !== 'ok' && <Notice>This is the saved summary; it may not reflect the latest session activity.</Notice>}
+  </section>;
 }
 
 export function Outcome({ row }: { row: Row }) {

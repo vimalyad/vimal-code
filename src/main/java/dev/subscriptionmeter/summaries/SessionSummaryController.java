@@ -1,9 +1,11 @@
 package dev.subscriptionmeter.summaries;
 
 import dev.subscriptionmeter.administration.AdminActionAudit;
+import dev.subscriptionmeter.domain.RequestSource;
 import dev.subscriptionmeter.portal.PortalAuthFilter;
 import dev.subscriptionmeter.portal.SessionService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
@@ -39,6 +41,25 @@ public class SessionSummaryController {
             FROM session_summaries s LEFT JOIN members m ON m.id=s.member_id
             WHERE s.last_request_at>=? AND (?='' OR s.member_id=?) ORDER BY s.last_request_at DESC LIMIT 500
             """, Timestamp.from(Instant.now().minus(Duration.ofDays(days))), memberId, memberId);
+    }
+
+    /** Read only: summary generation and retry timing belong to the scheduled summarizer. */
+    @GetMapping("/request-search/{id}/session-summary")
+    public Map<String, Object> requestSessionSummary(@PathVariable String id, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        // requests (not retained capture or caller-provided IDs) owns the session association.
+        return jdbc.queryForList("""
+            SELECT CASE WHEN r.%s THEN 'direct'
+                        WHEN r.client_session_id IS NULL OR TRIM(r.client_session_id)='' THEN 'no_session'
+                        WHEN s.summary IS NULL OR TRIM(s.summary)='' THEN 'empty'
+                        ELSE 'available' END AS "state",
+                   s.status, s.summary, s.category, s.summarized_through AS "summarizedThrough"
+            FROM requests r LEFT JOIN session_summaries s
+              ON s.member_id=r.member_id AND s.session_id=r.client_session_id
+              AND r.%s AND TRIM(r.client_session_id)<>''
+            WHERE r.id=?
+            """.formatted(RequestSource.DIRECT, RequestSource.GATEWAY), id)
+            .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     @GetMapping("/openai-api")

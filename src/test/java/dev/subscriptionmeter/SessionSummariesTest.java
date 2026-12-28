@@ -11,6 +11,8 @@ import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import static org.assertj.core.api.Assertions.*;
@@ -67,6 +69,43 @@ class SessionSummariesTest {
 
     Map<String, Object> summary(String session) {
         return jdbc.queryForMap("SELECT * FROM session_summaries WHERE session_id=?", session);
+    }
+
+    @Test void requestLookupReadsOnlyItsMembersStoredSummaryWithoutAWindowOrGeneration() {
+        var old = NOW.minus(Duration.ofDays(90));
+        var at = Timestamp.from(old);
+        jdbc.update("INSERT INTO members(id,name,key_hash,key_prefix,rpm,concurrency_limit) VALUES('m2','Bob','h2','sm_y',60,4)");
+        request("r1", "shared", null, "model", old, "");
+        request("r2", "shared", null, "model", old, "");
+        jdbc.update("UPDATE requests SET member_id='m2' WHERE id='r2'"); // retained capture still says m1
+        request("direct", "shared", null, "model", old, "");
+        jdbc.update("UPDATE requests SET path='/api/v1/responses' WHERE id='direct'");
+        request("no-session", null, null, "model", old, "");
+        request("blank-session", " ", null, "model", old, "");
+        jdbc.update("""
+            INSERT INTO session_summaries(member_id,session_id,first_request_at,last_request_at,request_count,status,summary,category,summarized_through)
+            VALUES('m1','shared',?,?,1,'failed','Saved member one summary','testing',?)
+            """, at, at, at);
+        var controller = new SessionSummaryController(jdbc, null, null, null, null);
+        var response = new MockHttpServletResponse();
+        assertThat(controller.requestSessionSummary("r1", response)).containsEntry("state", "available")
+                .containsEntry("summary", "Saved member one summary").containsEntry("status", "failed")
+                .containsEntry("category", "testing");
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(controller.requestSessionSummary("r2", response)).containsEntry("state", "empty").containsEntry("summary", null);
+        jdbc.update("""
+            INSERT INTO session_summaries(member_id,session_id,first_request_at,last_request_at,request_count,status)
+            VALUES('m2','shared',?,?,1,'pending')
+            """, at, at);
+        assertThat(controller.requestSessionSummary("r2", response)).containsEntry("state", "empty").containsEntry("status", "pending");
+        jdbc.update("UPDATE session_summaries SET status='ok',summary='Saved member two summary' WHERE member_id='m2'");
+        assertThat(controller.requestSessionSummary("r2", response)).containsEntry("summary", "Saved member two summary");
+        assertThat(controller.requestSessionSummary("direct", response)).containsEntry("state", "direct").containsEntry("summary", null);
+        for (String id : List.of("no-session", "blank-session"))
+            assertThat(controller.requestSessionSummary(id, response)).containsEntry("state", "no_session").containsEntry("summary", null);
+        assertThatThrownBy(() -> controller.requestSessionSummary("missing", response))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(404));
+        assertThat(jdbc.queryForList("SELECT * FROM openai_api_spend")).isEmpty();
     }
 
     @Test void digestKeepsPromptsAndToolTargetsButNotOutputsOrSystemText() {
