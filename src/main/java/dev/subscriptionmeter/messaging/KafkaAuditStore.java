@@ -15,6 +15,7 @@ public class KafkaAuditStore implements AuditStore {
     public KafkaAuditStore(AuditPublisher publisher,JdbcAuditStore queries){this.publisher=publisher;this.queries=queries;}
     public boolean requiresAcknowledgedForwarding(){return true;}
     public boolean ready(){return publisher instanceof KafkaAuditPublisher kafka && kafka.ready();}
+    @Override public boolean awaitReady(){return publisher instanceof KafkaAuditPublisher kafka && kafka.awaitReady();}
     public void headers(String id,String headers,long elapsed,boolean streaming){
         publisher.publish(List.of(operation(id,"HEADERS","",Map.of("response_headers",headers,"upstream_headers_ms",elapsed,"streaming",streaming))));
     }

@@ -341,3 +341,23 @@ In **Settings → Members & keys**, select **Manage under Admin** for each membe
 Open **My keys** to create, edit, rotate, or revoke keys. Copy a new or rotated key before dismissing it. Each member can have five active keys including the Default key. The table shows seven days of request and token counts, plus the most recent use across all retained requests. Legacy requests with no key ID count toward the Default key.
 
 **Stop managing** removes the member from **My keys**. To restore portal access, use **Accounts & sessions → Enable login**. The member must sign in again. Ownership, login changes, and key mutations are recorded in the admin action log.
+
+## Live container limits
+
+These limits were raised with `docker update` on 29 December 2026, without a restart. They stay across container restarts but not across recreation:
+
+| Container | Live | `compose` value |
+|---|---|---|
+| `timescaledb` | 4 GiB memory, 5 GiB with swap; `effective_cache_size` 3 GB (`ALTER SYSTEM`) | 1 GiB |
+| `audit-kafka` | 2 CPUs | 1 CPU |
+
+The compose values are unchanged on purpose. Changing them makes any `docker compose up` without `--no-deps` recreate the database or the broker, which stops the gateway. Change them in a planned window. After an unplanned recreation, apply the live values again:
+
+```sh
+sudo docker update --memory 4g --memory-swap 5g subscription-meter-timescaledb-1
+sudo docker update --cpus 2 subscription-meter-audit-kafka-1
+```
+
+## Audit admission pauses
+
+The gateway refuses writes when its last broker check is over two seconds old. After a pause it waits for a fresh check: up to two seconds for a new request and five for a record already in progress, counted once per outage. It never uses the old check. A measured problem (disk, backlog, retention, stalled worker) refuses at once. The log shows `Audit admission waiting for a fresh broker check` with the reason, then `Audit admission resumed`. `Final audit write failed` now includes the cause.

@@ -19,4 +19,6 @@ COPY --from=extension /extension /relay/extension
 COPY target/subscription-meter-0.1.0.jar /app/app.jar
 USER 10001:10001
 EXPOSE 8180
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=70", "-jar", "/app/app.jar"]
+# G1 is explicit: in a small container Java picks the serial collector, whose full collections stopped every stream for
+# seconds. Request bodies are often over 1 MB, so regions are 8 MB to keep them out of G1's humongous-object path.
+ENTRYPOINT ["java", "-XX:+UseG1GC", "-XX:G1HeapRegionSize=8m", "-XX:MaxRAMPercentage=60", "-jar", "/app/app.jar"]

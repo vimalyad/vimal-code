@@ -128,7 +128,7 @@ public class GatewayService {
                     }
                     metrics.persistenceFailed();
                     deployment.persistenceFailed();
-                    LOG.error("Final audit write failed for request {}; reconciliation required",id);
+                    LOG.error("Final audit write failed for request {}; reconciliation required",id,auditFailure);
                     throw auditFailure;
                 } finally {
                 metrics.phase(GatewayMetrics.Phase.CAPTURE_FINALIZATION,finalizeStarted);

@@ -46,7 +46,7 @@ public class GatewayAccessFilter extends OncePerRequestFilter {
         // Keep these calls out of gateway access records, headers and timing counters.
         if (direct(request)) { chain.doFilter(request,response); return; }
         response.setHeader("x-meter-request-id",context.id());
-        if(store.requiresAcknowledgedForwarding()&&!store.ready()) {
+        if(store.requiresAcknowledgedForwarding()&&!store.awaitReady()) {
             metrics.counter("meter.audit.admission.rejected").increment();
             response.setStatus(503);response.setHeader("Retry-After","10");response.setHeader("Cache-Control","no-store");
             response.setContentType("application/json");

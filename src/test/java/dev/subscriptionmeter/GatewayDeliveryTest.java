@@ -23,7 +23,7 @@ class GatewayDeliveryTest {
     final RequestLedger ledger=mock(RequestLedger.class);
     final AuditStore store=mock(AuditStore.class);
     final SimpleMeterRegistry registry=new SimpleMeterRegistry();
-    GatewayDeliveryTest(){when(store.requiresAcknowledgedForwarding()).thenReturn(true);when(store.ready()).thenReturn(true);}
+    GatewayDeliveryTest(){when(store.requiresAcknowledgedForwarding()).thenReturn(true);when(store.ready()).thenReturn(true);when(store.awaitReady()).thenReturn(true);}
     UpstreamTransport transport(String type,String prefix,boolean readFailure) {
         return (method,path,headers,body)->new UpstreamTransport.Reply(){
             final InputStream input=new InputStream(){

@@ -1,0 +1,86 @@
+package dev.subscriptionmeter.messaging;
+
+import dev.subscriptionmeter.audit.AuditUnavailableException;
+import dev.subscriptionmeter.messaging.KafkaAuditSafetyGuard.Reason;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+import org.apache.kafka.clients.producer.MockProducer;
+import org.apache.kafka.common.serialization.*;
+import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.*;
+
+/** A pause leaves the last broker check out of date. Writes wait for the next check; they never use the old one. */
+class AuditGuardWaitTest {
+    static final Duration WAIT=Duration.ofSeconds(5);
+    static KafkaAuditSafetyGuard guard(){return KafkaAuditSafetyGuard.withoutProbes();}
+    static long millis(Runnable work){long start=System.nanoTime();work.run();return (System.nanoTime()-start)/1_000_000;}
+    static void later(long delay,Runnable work){CompletableFuture.delayedExecutor(delay,TimeUnit.MILLISECONDS).execute(work);}
+
+    @Test void aStaleCheckIsWaitedOutNotAccepted(){
+        try(var guard=guard()){
+            guard.passed(Duration.ofMillis(2600)); // the probe finished before a 2.6 s pause
+            assertThat(guard.ready()).isFalse();
+            assertThat(guard.reserve(1)).isFalse();
+            later(300,()->guard.passed(Duration.ZERO));
+            assertThat(millis(()->assertThat(guard.awaitReserve(1,WAIT)).isTrue())).isBetween(200L,3000L);
+        }
+    }
+    @Test void aProbeThatTimedOutDuringThePauseIsAlsoWaitedOut(){
+        try(var guard=guard()){
+            guard.passed(Duration.ZERO);guard.failed(Reason.DEPENDENCY_UNAVAILABLE);
+            assertThat(guard.ready()).isFalse();
+            later(200,()->guard.passed(Duration.ZERO));
+            assertThat(guard.awaitReady(WAIT)).isTrue();
+        }
+    }
+    @Test void measuredProblemsRefuseAtOnce(){
+        for(var reason:Reason.values()){
+            if(reason==Reason.READY||reason==Reason.DEPENDENCY_UNAVAILABLE)continue;
+            try(var guard=guard()){
+                guard.passed(Duration.ZERO);guard.failed(reason);
+                assertThat(millis(()->assertThat(guard.awaitReserve(1,WAIT)).as(reason.name()).isFalse())).isLessThan(500);
+                assertThat(guard.describe()).contains(reason.name());
+            }
+        }
+    }
+    @Test void aProblemFoundWhileWaitingEndsTheWait(){
+        try(var guard=guard()){
+            guard.passed(Duration.ofSeconds(3));
+            later(200,()->guard.failed(Reason.DISK_HEADROOM));
+            assertThat(millis(()->assertThat(guard.awaitReady(WAIT)).isFalse())).isLessThan(2500);
+        }
+    }
+    @Test void aRealOutageStillFailsClosedAndCostsOneWaitInTotal(){
+        try(var guard=guard()){
+            guard.failed(Reason.DEPENDENCY_UNAVAILABLE);
+            var patience=Duration.ofMillis(600);
+            assertThat(millis(()->assertThat(guard.awaitReserve(1,patience)).isFalse())).isBetween(500L,3000L);
+            assertThat(millis(()->{for(int i=0;i<5;i++)assertThat(guard.awaitReserve(1,patience)).isFalse();})).isLessThan(500);
+            guard.passed(Duration.ZERO); // recovery gives the next outage its own wait
+            guard.failed(Reason.DEPENDENCY_UNAVAILABLE);
+            assertThat(millis(()->assertThat(guard.awaitReady(patience)).isFalse())).isGreaterThan(500);
+        }
+    }
+    @Test void oversizedWritesAreRefusedWithoutWaiting(){
+        try(var guard=guard()){
+            guard.passed(Duration.ZERO);
+            assertThat(millis(()->assertThat(guard.awaitReserve(65L*1024*1024,WAIT)).isFalse())).isLessThan(500);
+        }
+    }
+    @Test void thePublisherDeliversAfterAPauseAndExplainsARefusal(){
+        var operation=new AuditOperation("r:RESULT","r","RESULT","2026-12-29T00:00:00Z",Map.of("state","complete"));
+        try(var guard=guard();var producer=new MockProducer<>(true,null,new StringSerializer(),new ByteArraySerializer());
+                var publisher=new KafkaAuditPublisher(producer,"audit",new SimpleMeterRegistry(),1,guard)){
+            guard.passed(Duration.ofMillis(2600));
+            later(300,()->guard.passed(Duration.ZERO));
+            publisher.publish(List.of(operation));
+            assertThat(producer.history()).hasSize(1);
+            guard.failed(Reason.BACKLOG_LIMIT);
+            assertThatThrownBy(()->publisher.publish(List.of(operation))).isInstanceOf(AuditUnavailableException.class)
+                    .cause().hasMessageContaining("BACKLOG_LIMIT");
+            assertThat(producer.history()).hasSize(1);
+        }
+    }
+}

@@ -12,9 +12,10 @@ public final class KafkaAuditPublisher implements AuditPublisher, AutoCloseable 
     private final String topic;
     private final AuditCodec codec=new AuditCodec();
     private final MeterRegistry metrics;
-    private final java.util.function.BooleanSupplier readiness;
+    /** How long new requests and record writes wait for a fresh broker check. One limit is shared by all callers in an outage. */
+    static final Duration ADMISSION_WAIT=Duration.ofSeconds(2),WRITE_WAIT=Duration.ofSeconds(5);
+    private final AuditGate gate;
     private final int partitions;
-    private final java.util.function.LongPredicate capacity;
     private final AuditMemoryBudget memory=new AuditMemoryBudget();
     private final io.micrometer.core.instrument.Timer totalTimer,memoryTimer,brokerWaitTimer;
     private io.micrometer.core.instrument.Timer timer(String name){
@@ -22,23 +23,23 @@ public final class KafkaAuditPublisher implements AuditPublisher, AutoCloseable 
             java.util.stream.LongStream.of(1,5,10,25,50,100,250,500,1000,5000,15000,20000).mapToObj(Duration::ofMillis).toArray(Duration[]::new)).register(metrics);
     }
     public KafkaAuditPublisher(Producer<String,byte[]> producer,String topic,MeterRegistry metrics){
-        this(producer,topic,metrics,1,()->true,bytes->true);
+        this(producer,topic,metrics,1,AuditGate.OPEN);
     }
-    public KafkaAuditPublisher(Producer<String,byte[]> producer,String topic,MeterRegistry metrics,int partitions,java.util.function.BooleanSupplier readiness){
-        this(producer,topic,metrics,partitions,readiness,bytes->true);
-    }
-    public KafkaAuditPublisher(Producer<String,byte[]> producer,String topic,MeterRegistry metrics,int partitions,java.util.function.BooleanSupplier readiness,java.util.function.LongPredicate capacity){
+    KafkaAuditPublisher(Producer<String,byte[]> producer,String topic,MeterRegistry metrics,int partitions,AuditGate gate){
         if(partitions<1)throw new IllegalArgumentException("Invalid audit partition count");
-        this.producer=producer;this.topic=topic;this.metrics=metrics;this.partitions=partitions;this.readiness=readiness;this.capacity=capacity;
+        this.producer=producer;this.topic=topic;this.metrics=metrics;this.partitions=partitions;this.gate=gate;
         totalTimer=timer("meter.audit.publish.ack");memoryTimer=timer("meter.audit.publish.memory.wait");brokerWaitTimer=timer("meter.audit.publish.future.wait");
     }
-    public boolean ready(){return readiness.getAsBoolean();}
+    public boolean ready(){return gate.ready();}
+    public boolean awaitReady(){return gate.awaitReady(ADMISSION_WAIT);}
     public void publish(List<AuditOperation> operations){
         if(operations.size()>64)throw new AuditUnavailableException("Audit batch exceeds bound");
-        long started=System.nanoTime();
+        long started=System.nanoTime(),deadline=started+TimeUnit.SECONDS.toNanos(15);
+        // Wait before taking memory slots, so waiting writers do not starve others. The refused case falls through to the
+        // capacity check, which reports it.
+        gate.awaitReady(WRITE_WAIT);
         try (var reservation=reserve(operations)) {
-            if(!capacity.test(reservation.encodedBytes()*2))throw new AuditUnavailableException("Audit backlog or broker disk capacity unavailable");
-            long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);
+            if(!gate.awaitReserve(reservation.encodedBytes()*2,ADMISSION_WAIT))throw new IllegalStateException("Audit guard refused the write: "+gate.describe());
             // At most eight wire records outstanding, even for a maximum-size request body.
             var pending=new ArrayList<Future<RecordMetadata>>(8);
             for(AuditOperation op:operations)for(AuditEnvelope part:codec.split(op)){
