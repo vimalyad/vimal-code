@@ -8,6 +8,8 @@ from unittest.mock import patch
 from types import SimpleNamespace
 import json
 import subprocess
+import zipfile
+from io import BytesIO
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/"scripts"))
@@ -65,7 +67,7 @@ class DeploymentTests(unittest.TestCase):
                 old={"sha":"a"*40,"image":"sha256:"+"a"*64};new={"sha":"b"*40,"image":"sha256:"+"b"*64}
                 (state/"release.json").write_text(json.dumps({"phase":"stable","active":"blue","slots":{"blue":old,"green":new},"previous":{"color":"green","release":new}}))
                 stack.enter_context(patch.object(deploy,"STATE",state));stack.enter_context(patch.object(deploy,"CADDY",caddy))
-                for name in ("preflight_resources","verify_edge","verify_shared_audit","prepare_image","install_assets","wait_ready"):
+                for name in ("preflight_resources","verify_edge","verify_shared_audit","prepare_image","install_assets","verify_assets","wait_ready"):
                     stack.enter_context(patch.object(deploy,name))
                 stack.enter_context(patch.object(deploy,"render_config",return_value="candidate"))
                 error=RuntimeError("unverified") if failure_kind=="unverified" else deploy.EdgeRestoredError("restored")
@@ -226,6 +228,122 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(render, deploy.render_config(template, "blue", "b" * 40))
         with self.assertRaises(ValueError):
             deploy.with_asset_caching(old.replace("handle /assets/*", "handle /static/*"))
+
+    def release_host(self, stack):
+        """A runtime folder, images by name, and an edge that serves the folder as Caddy does."""
+        folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        deploy, images = load("blue_green"), {}
+        static = folder / "src/main/resources/static"
+        def run(args, **_):
+            if args[1] == "create":
+                return SimpleNamespace(stdout=args[2])
+            if args[1] == "cp":
+                with zipfile.ZipFile(args[3], "w") as jar:
+                    for name, content in images[args[2].split(":")[0]].items():
+                        jar.writestr("BOOT-INF/classes/" + name, content)
+            return SimpleNamespace(stdout="")
+        fetched = []
+        def urlopen(url, timeout):
+            path = url.removeprefix("http://127.0.0.1:8182")
+            fetched.append(path)
+            return BytesIO((static / path.lstrip("/")).read_bytes())
+        stack.enter_context(patch.object(deploy, "RUNTIME_ROOT", folder))
+        stack.enter_context(patch.object(deploy, "run", side_effect=run))
+        stack.enter_context(patch.object(deploy.urllib.request, "urlopen", side_effect=urlopen))
+        return SimpleNamespace(deploy=deploy, images=images, static=static, fetched=fetched)
+
+    @staticmethod
+    def image(**scripts):
+        tag = '<script type="module" crossorigin src="/assets/react/%s"></script>'
+        return {"static/index.html": '<link rel="icon" href="/assets/icon.svg">' + tag % "portal-1.js" + '<link rel="stylesheet" href="/assets/react/style-1.css">',
+                "admin/manage.html": tag % "admin-1.js",
+                "static/assets/icon.svg": "icon", "static/assets/react/portal-1.js": "portal",
+                "static/assets/react/admin-1.js": "admin", "static/assets/react/style-1.css": "style",
+                **{"static/assets/react/" + name.replace("_", "-") + ".js": body for name, body in scripts.items()}}
+
+    def test_releases_share_unchanged_files_and_keep_their_own_copy(self):
+        with ExitStack() as stack:
+            host = self.release_host(stack)
+            shared = host.static / "assets/releases/shared/react"
+            for sha, image in (("a" * 40, self.image(old_1="old")), ("b" * 40, self.image(new_1="new"))):
+                host.images["image"] = image
+                host.deploy.verify_assets(sha, host.deploy.install_assets("image", sha))
+                page = (host.static / "releases" / sha / "index.html").read_text()
+                self.assertIn('src="/assets/releases/shared/react/portal-1.js"', page)
+                self.assertIn(f'href="/assets/releases/{sha}/icon.svg"', page)  # verify_edge identifies the release by it
+                self.assertEqual((host.static / "assets/releases" / sha / "react/admin-1.js").read_text(), "admin")
+            self.assertEqual({f.name for f in shared.iterdir()}, {"portal-1.js", "admin-1.js", "style-1.css", "old-1.js", "new-1.js"})
+            self.assertEqual({p for p in host.fetched if "shared" in p},
+                             {"/assets/releases/shared/react/" + name for name in ("portal-1.js", "admin-1.js", "style-1.css")})
+            self.assertEqual([p.name for p in shared.parent.iterdir()], ["react"])
+            self.assertFalse([p for p in shared.parent.parent.iterdir() if p.name.startswith(".")])
+
+    def test_a_retried_release_publishes_the_shared_files_its_first_attempt_missed(self):
+        with ExitStack() as stack:
+            host = self.release_host(stack)
+            host.images["image"] = self.image()
+            with patch.object(host.deploy, "share_assets", side_effect=OSError("disk full")), self.assertRaises(OSError):
+                host.deploy.install_assets("image", "a" * 40)
+            with self.assertRaisesRegex(RuntimeError, "not served"):
+                host.deploy.verify_assets("a" * 40, ["admin-1.js"])
+            host.deploy.verify_assets("a" * 40, host.deploy.install_assets("image", "a" * 40))
+
+    def test_shared_files_are_never_replaced(self):
+        with ExitStack() as stack:
+            host = self.release_host(stack)
+            host.images["image"] = self.image()
+            host.deploy.install_assets("image", "a" * 40)
+            host.images["image"] = {**self.image(), "static/assets/react/portal-1.js": "changed"}
+            with self.assertRaisesRegex(RuntimeError, "portal-1.js differs"):
+                host.deploy.install_assets("image", "b" * 40)
+            self.assertEqual((host.static / "assets/releases/shared/react/portal-1.js").read_text(), "portal")
+
+    def test_an_interrupted_copy_leaves_no_partial_shared_file(self):
+        with ExitStack() as stack:
+            host = self.release_host(stack)
+            host.images["image"] = self.image()
+            with patch.object(host.deploy.os, "fsync", side_effect=OSError("disk full")), self.assertRaises(OSError):
+                host.deploy.install_assets("image", "a" * 40)
+            self.assertEqual(list((host.static / "assets/releases/shared/react").iterdir()), [])
+
+    def test_rollback_to_a_release_from_before_shared_files(self):
+        with ExitStack() as stack:
+            host = self.release_host(stack)
+            sha, host.images["image"] = "a" * 40, self.image()
+            with patch.object(host.deploy, "release_page", side_effect=lambda html, sha: html.replace("/assets/", f"/assets/releases/{sha}/")):
+                host.deploy.install_assets("image", sha)
+            host.deploy.verify_assets(sha, host.deploy.install_assets("image", sha))
+            self.assertFalse((host.static / "assets/releases/shared").exists())
+            self.assertIn(f"/assets/releases/{sha}/react/admin-1.js", host.fetched)
+            (host.static / "assets/releases" / sha / "react/admin-1.js").unlink()
+            with self.assertRaisesRegex(RuntimeError, "not served"):
+                host.deploy.verify_assets(sha, ["admin-1.js"])
+
+    def test_missing_or_wrong_page_assets_stop_a_release_before_any_change(self):
+        with ExitStack() as stack:
+            host = self.release_host(stack)
+            deploy, sha = host.deploy, "b" * 40
+            host.images["image"] = self.image()
+            names = deploy.install_assets("image", sha)
+            with patch.object(deploy.urllib.request, "urlopen", return_value=BytesIO(b"another file")), self.assertRaisesRegex(RuntimeError, "incorrectly"):
+                deploy.verify_assets(sha, names)
+            with self.assertRaisesRegex(RuntimeError, "no assets"):
+                deploy.verify_assets(sha, [])
+            state = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+            (state / "bootstrap.json").write_text('{"verified":true}')
+            release = {"sha": sha, "image": "sha256:" + "b" * 64}
+            stable = json.dumps({"phase": "stable", "active": "blue", "slots": {"blue": {"sha": "a" * 40, "image": "sha256:" + "a" * 64}},
+                                 "previous": {"color": "green", "release": release}})
+            (state / "release.json").write_text(stable)
+            stack.enter_context(patch.object(deploy, "STATE", state))
+            for name in ("preflight_resources", "verify_edge", "verify_shared_audit", "prepare_image"):
+                stack.enter_context(patch.object(deploy, name))
+            stack.enter_context(patch.object(deploy, "install_assets", return_value=["missing-1.js"]))
+            compose = stack.enter_context(patch.object(deploy, "compose"))
+            with self.assertRaisesRegex(RuntimeError, "missing-1.js"):
+                deploy.deploy(SimpleNamespace(rollback=True, drain_seconds=370))
+            compose.assert_not_called()
+            self.assertEqual((state / "release.json").read_text(), stable)
 
     def test_browser_relay_route_is_added_once_before_the_catch_all(self):
         deploy = load("blue_green")

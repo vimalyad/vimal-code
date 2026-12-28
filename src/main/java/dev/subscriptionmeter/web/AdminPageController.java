@@ -42,6 +42,8 @@ public class AdminPageController {
         if(!release.matches("[0-9a-f]{40}")) return source;
         String html;
         try(var input=source.getInputStream()) { html=new String(input.readAllBytes(),StandardCharsets.UTF_8); }
-        return new ByteArrayResource(html.replace("/assets/","/assets/releases/"+release+"/").getBytes(StandardCharsets.UTF_8));
+        // Built files are named after their content, so browsers keep them across releases. scripts/blue_green.py publishes both folders.
+        String own="/assets/releases/"+release+"/";
+        return new ByteArrayResource(html.replace("/assets/",own).replace(own+"react/","/assets/releases/shared/react/").getBytes(StandardCharsets.UTF_8));
     }
 }
