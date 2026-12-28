@@ -18,7 +18,7 @@ interface Activity { from: string; to: string; stepSeconds: number; requests: nu
 type Field = keyof Filters;
 const labels: Partial<Record<Field, string>> = {
   source: 'Source', memberId: 'Member', model: 'Model', modelFamily: 'Model family', requestId: 'Request ID', upstreamRequestId: 'Upstream request ID', state: 'Outcome', status: 'HTTP status',
-  captureState: 'Capture', minDurationMs: 'At least (ms)', maxDurationMs: 'At most (ms)', usageSeen: 'Usage reported', provider: 'Provider', upstreamAccount: 'Account',
+  captureState: 'Capture', minDurationMs: 'Took at least (ms)', maxDurationMs: 'Took at most (ms)', usageSeen: 'Usage reported', provider: 'Provider', upstreamAccount: 'Account',
   clientFamily: 'Client family', keyPrefix: 'Key prefix', category: 'Category', from: 'From', to: 'Until',
 };
 const typed: { key: Field; type?: string; max?: number; min?: number; length?: number }[] = [

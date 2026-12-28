@@ -113,12 +113,13 @@ function MemberKeys({ member, refresh, loading }: { member: Member; refresh: () 
       {member.accounts.map(account => <span key={account.id}>@{account.username} · {account.disabled ? 'Login disabled' : 'Login enabled'}</span>)}
       <span>{active} of 5 keys active</span>
       <button disabled={locked || !member.active || active >= 5} onClick={() => setEdit({ label: '' })}>Create key</button>
+      {!member.active ? <span className="cu-muted">Restore this member’s access to create keys.</span> : active >= 5 && <span className="cu-muted">Revoke a key before creating another.</span>}
     </div>
     <Notice error>{mutation.error}</Notice>
     {issued && <SecretReveal title={'New key · '+issued.gatewayKey.label} secret={issued.key} onDone={()=>setIssued(null)}/>}
     {edit && <form className="cu-bar" onSubmit={save}>
-      <label>Key label<input autoFocus required maxLength={100} value={edit.label} onChange={e => setEdit({ ...edit, label: e.target.value })} /></label>
-      <button disabled={mutation.busy || !edit.label.trim()}>{edit.id ? 'Save changes' : 'Create key'}</button>
+      <label>Key label<input autoFocus required pattern=".*\S.*" title="Enter a label" maxLength={100} value={edit.label} onChange={e => setEdit({ ...edit, label: e.target.value })} /></label>
+      <button className="cu-primary" disabled={mutation.busy}>{edit.id ? 'Save changes' : 'Create key'}</button>
       <button type="button" disabled={mutation.busy} onClick={() => setEdit(null)}>Cancel</button>
     </form>}
     <div className="cu-cards" role="group" aria-label={member.name + ' gateway keys'}>{member.keys.map(key => <article className={'cu-item' + (key.active ? '' : ' off')} key={key.id} aria-label={key.label}>

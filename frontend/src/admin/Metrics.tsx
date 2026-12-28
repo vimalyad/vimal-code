@@ -1,9 +1,8 @@
 import { bucketStart } from '../shared/format.ts';
 import { useMemo, useState } from 'react';
-import { istTime } from '../shared/charts/lines';
 import { Chart } from './Charts';
 import InvestigationRegion from './InvestigationRegion';
-import { figure, duration, Heading, Notice, Panel, Segments, Table, text, useResource } from './ui';
+import { date, figure, duration, Heading, Notice, Panel, Segments, Table, text, useResource } from './ui';
 import type { Row } from './ui';
 import { openRequestScope } from './search';
 import { Meter } from './parts';
@@ -44,7 +43,7 @@ export default function Metrics() {
     ['duration', 'Response time', duration(summary['duration_' + percentile]), percentile + ' of all requests'],
   ] as const : [];
   return <><Heading title="Metrics" subtitle="Traffic, failures and response times. Select a number to see it over time."><button onClick={resource.refresh} disabled={resource.loading}>Refresh metrics</button></Heading>
-    <div className="cu-toolbar"><Segments label="Metrics time window" values={[{ value: 1, label: '1 h' }, { value: 6, label: '6 h' }, { value: 24, label: '24 h' }, { value: 168, label: '7 d' }]} value={hours} onChange={setHours} /><span className="cu-muted" aria-live="polite">{!resource.loading && report ? 'Updated ' + istTime(to) + ' IST · ' + report.stepSeconds / 60 + ' min intervals' : ''}</span></div>
+    <div className="cu-toolbar"><Segments label="Metrics time window" values={[{ value: 1, label: '1 h' }, { value: 6, label: '6 h' }, { value: 24, label: '24 h' }, { value: 168, label: '7 d' }]} value={hours} onChange={setHours} /><span className="cu-muted" aria-live="polite">{!resource.loading && report ? 'Updated ' + date(report.to) + ' · ' + report.stepSeconds / 60 + ' min intervals' : ''}</span></div>
     <Notice error>{resource.error}</Notice>
     <InvestigationRegion loading={resource.loading}>{report && summary && <>
       {!summary.requests && <Notice>No recorded requests in this window. Usage appears after requests are sent through the gateway. {hours !== 168 && <button onClick={() => setHours(168)}>View last 7 days</button>}</Notice>}

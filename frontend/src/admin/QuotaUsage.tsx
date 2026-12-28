@@ -106,7 +106,7 @@ export default function PlanAllowance() {
   return <><Heading title="Plan allowance" subtitle="How much of each subscription is used, when it resets and who used it."><button disabled={resource.loading} onClick={() => setRevision(value => value + 1)}>Refresh</button></Heading>
     <div className="cu-toolbar"><Select label="Provider" value={provider} onChange={setProvider} items={providers} />
       <Select label="Account" value={focus} onChange={chooseAccount} items={[{ value: '', label: 'All accounts' }, ...choices]} />
-      <label>Find a member<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Name or member ID" /></label></div>
+      <label className="cu-search-field">Find a member<input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Name or member ID" /></label></div>
     <Notice error>{resource.error}</Notice>
     <InvestigationRegion loading={resource.loading}>{resource.data && <>
       {focus && <div className="cu-bar"><button className="sm" onClick={() => chooseAccount('')}>← All accounts</button></div>}

@@ -79,32 +79,33 @@ function Editor({ profile, close, saved }: { profile?: Profile; close: () => voi
   }
   const title = profile ? 'Edit ' + profile.name : 'Create profile';
   return <Drawer label={title} title={title} onClose={close}>
-    <Notice error>{routing.error || mutation.error}</Notice>
+    <Notice error>{routing.error}</Notice>
     <form onSubmit={async event => {
       event.preventDefault();
       const body = { ...Object.fromEntries(Object.keys(initial).map(k => [k, form[k as keyof Policy]])), scriptDeployment: form.scriptDeployment ?? '' };
       try { await mutation.run(profile ? path + '/' + profile.id : path, profile ? 'PUT' : 'POST', body); saved(); close(); }
       catch { /* keep draft */ }
     }}>
-      <div className="cu-filter-grid">
-        <label>Name<input autoFocus required maxLength={100} value={form.name} onChange={e => change({ name: e.target.value })} /></label>
+      <div className="cu-filter-grid cu-align-top">
+        <label>Name<input autoFocus required pattern=".*\S.*" title="Enter a name" maxLength={100} value={form.name} onChange={e => change({ name: e.target.value })} /></label>
         <label>Description<input value={form.description} onChange={e => change({ description: e.target.value })} /></label>
         {number('rpm', 'Requests per minute')}{number('concurrency', 'Concurrent requests')}
         <MultiSelect label="Allowed accounts" values={accounts} items={choices} onChange={allowedDeployments => change({ allowedDeployments })} />
         <Select label="New sessions" value={form.accountMode} onChange={accountMode => change({ accountMode })}
           items={[{ value: 'in_order', label: 'In order' }, { value: 'rotate', label: 'Rotate' }]} />
       </div>
-      <ol>{accounts.map((id, i) => <li key={id}><div className="cu-bar">{choices.find(d => d.value === id)?.label ?? id + ' (missing)'}
+      <ol className="cu-order">{accounts.map((id, i) => <li key={id}><div className="cu-bar"><span>{choices.find(d => d.value === id)?.label ?? id + ' (missing)'}</span>
         <button type="button" disabled={!i} aria-label={'Move ' + id + ' up'} onClick={() => move(i, -1)}>↑</button>
         <button type="button" disabled={i === accounts.length - 1} aria-label={'Move ' + id + ' down'} onClick={() => move(i, 1)}>↓</button>
-        <button type="button" onClick={() => change({ allowedDeployments: accounts.filter(a => a !== id) })}>Remove</button>
+        <button type="button" aria-label={'Remove ' + id} onClick={() => change({ allowedDeployments: accounts.filter(a => a !== id) })}>Remove</button>
       </div></li>)}</ol>
       <Select label="Script calls" value={form.scriptDeployment ?? ''} onChange={value => change({ scriptDeployment: value || null })} items={[{ value: '', label: 'Off' }, ...scripts]} />
       <p className="cu-muted">Claude refuses API calls that don’t come from Claude Code, such as Python scripts. This Codex account answers them instead, so the reply comes from GPT. Claude Code requests never use it.</p>
-      <div className="cu-bar"><label><input type="checkbox" checked={form.paidFallbackEnabled} onChange={e => change({ paidFallbackEnabled: e.target.checked })} />Paid fallback</label>
+      <div className="cu-filter-grid cu-align-top"><label><input type="checkbox" checked={form.paidFallbackEnabled} onChange={e => change({ paidFallbackEnabled: e.target.checked })} />Paid fallback</label>
         {form.paidFallbackEnabled && number('paidWeeklyBudgetUsd', 'Shared weekly budget (USD)')}</div>
       {!accounts.length && <p>No subscriptions selected. {form.paidFallbackEnabled ? 'Eligible requests will go straight to paid fallback.' : 'Requests will be refused.'}</p>}
-      <div className="cu-bar"><button className="cu-primary" disabled={mutation.busy || !form.name.trim()}>Save profile</button>
+      <Notice error>{mutation.error}</Notice>
+      <div className="cu-bar"><button className="cu-primary" disabled={mutation.busy}>Save profile</button>
         <button type="button" disabled={mutation.busy} onClick={close}>Cancel</button></div>
     </form>
   </Drawer>;
@@ -130,7 +131,7 @@ export function useAssignments(refresh: () => void) {
       {count ? <>
         <strong><Figure value={count} /> {count === 1 ? 'key' : 'keys'} selected</strong>
         <Select label="Apply profile" value={target} items={[{ value: '', label: 'Choose profile' }, ...items]} onChange={setTarget} />
-        <button className="cu-primary" disabled={!target || mutation.busy} onClick={() => void assign(target)}>{mutation.busy ? 'Applying…' : <>Apply to <Figure value={count} /></>}</button>
+        <button className="cu-primary" disabled={!target || mutation.busy} onClick={() => void assign(target)}>{mutation.busy ? 'Applying…' : <span>Apply to <Figure value={count} /></span>}</button>
         <button onClick={() => setSelected([])}>Clear</button>
       </> : <span className="cu-muted">Tick keys to change their profile together.</span>}
     </div></>;
