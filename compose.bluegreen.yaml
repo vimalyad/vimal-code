@@ -27,6 +27,8 @@ services:
       # Credentials for additional Claude/Codex accounts in the routing pool.
       - ./secrets/extra-credentials:/run/control-usage-extra:ro
     secrets: [deploy-token, openai-virtual-key, broker-admin-token]
+    # Gets CPU ahead of other work on the shared host; no effect while CPUs are idle.
+    cpu_shares: 8192
     stop_grace_period: 370s
   app-green:
     extends:
@@ -52,6 +54,7 @@ services:
       # Credentials for additional Claude/Codex accounts in the routing pool.
       - ./secrets/extra-credentials:/run/control-usage-extra:ro
     secrets: [deploy-token, openai-virtual-key, broker-admin-token]
+    cpu_shares: 8192
     stop_grace_period: 370s
   # The only container given the real OpenAI key. Shared service with its own lifecycle:
   # app releases never recreate it; use scripts/deploy_broker.py. Not published on any host port.
@@ -83,6 +86,7 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    cpu_shares: 8192
     stop_grace_period: 310s
   # Lets members' own agents use tabs they share in their Chrome (browser-extension/). Shared service:
   # scripts/deploy_browser_relay.py updates it after a release only when its code changed.
@@ -111,6 +115,7 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    cpu_shares: 8192
     stop_grace_period: 20s
   # One-off operator tool, never a running service: scripts/reconcile_usage.py runs it with the serving
   # release's image to rebuild usage for named interrupted requests. Dry run unless --apply is passed.

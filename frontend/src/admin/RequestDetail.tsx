@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { categories, Code, figure, date, duration, LazyDetails, Loading, money, Notice, options, pretty, Segments, Select, text, useMutation, useResource } from './ui';
 import type { Row } from './ui';
 import { Drawer } from './parts';
-import { api, getSession } from '../shared/api';
+import { api } from '../shared/api';
 import { captureMessages, outcome } from './search';
 import { requestMessages, responseMessage, streamedMessage, type Message } from './transcript';
 
@@ -13,34 +13,25 @@ type Tab = typeof tabs[number][0];
 export default function RequestDetail({ id, onClose, previous, next, tab, setTab }: { id: string; onClose: () => void; previous?: () => void; next?: () => void; tab: string; setTab: (tab: Tab) => void }) {
   const request = useResource<Row>('/admin/request-search/' + encodeURIComponent(id) + '/summary');
   const direct = text(request.data?.path).startsWith('/api/v1/');
-  const [exporting, setExporting] = useState(false), [exportError, setExportError] = useState('');
-  const exportActive = useRef(false), exportAbort = useRef<AbortController | null>(null);
   const [revision, setRevision] = useState(0);
-  useEffect(() => () => exportAbort.current?.abort(), []);
-  async function download() {
-    if (exportActive.current) return;
-    exportActive.current = true; setExporting(true); setExportError('');
-    const controller = new AbortController(); exportAbort.current = controller;
-    try {
-      await getSession(controller.signal);
-      if (controller.signal.aborted) return;
-      const link = document.createElement('a');
-      link.href = '/admin/requests/' + encodeURIComponent(id) + '/export';
-      link.download = 'request-' + id + '.json';
-      document.body.append(link); link.click(); link.remove();
-    } catch (failure) { if (!controller.signal.aborted) setExportError(failure instanceof Error ? failure.message : 'Download could not start. Try again.'); }
-    finally { exportActive.current = false; setExporting(false); }
-  }
   const data = request.data, key = id + ':' + revision;
-  return <Drawer label={'Request detail ' + id} title="Request detail" busy={request.loading} onClose={onClose} actions={<>
-    <button className="sm" disabled={!previous} onClick={previous} aria-label="Newer request">↑</button>
-    <button className="sm" disabled={!next} onClick={next} aria-label="Older request">↓</button>
-    <button className="sm" onClick={() => { request.refresh(); setRevision(value => value + 1); }} disabled={request.loading}>Refresh detail</button>
-    <button className="sm" disabled={exporting || !data} onClick={download}>{exporting ? 'Loading…' : 'Download JSON'}</button></>}
-    header={<><p className="cu-mono">{id}</p>
-      {data && <p className="rq-headline"><Outcome row={data} /> {direct && <span className="cu-badge">Direct API</span>} <strong>{text(data.name)}</strong> <span className="cu-muted">{text(data.model)} · {date(data.started_at)}</span></p>}
-      <Segments label="Request detail sections" values={tabs.filter(([value]) => !direct || value !== 'value').map(([value, label]) => ({ value: value as string, label }))} value={tab} onChange={value => setTab(value as Tab)} /></>}>
-    <Notice error>{request.error || exportError}</Notice>
+  return <Drawer className="rq-detail" label={'Request detail ' + id} title="Request detail" busy={request.loading} onClose={onClose} actions={<>
+    <div className="rq-step" role="group" aria-label="Move between requests">
+      <button type="button" disabled={!previous} onClick={previous} aria-label="Newer request" title="Newer request">↑</button>
+      <button type="button" disabled={!next} onClick={next} aria-label="Older request" title="Older request">↓</button>
+    </div>
+    <button type="button" aria-label="Refresh detail" onClick={() => { request.refresh(); setRevision(value => value + 1); }} disabled={request.loading}>Refresh</button></>}
+    header={<>
+      <div className="rq-identity">
+        <p className="cu-mono cu-muted rq-id">{id}</p>
+        {data && <>
+          <div className="rq-headline"><strong>{text(data.name)}</strong><Outcome row={data} />{direct && <span className="cu-badge">Direct API</span>}</div>
+          <p className="cu-muted rq-meta"><span>{text(data.model)}</span><span>{date(data.started_at)}</span></p>
+        </>}
+      </div>
+      <div className="rq-sections"><Segments label="Request detail sections" values={tabs.filter(([value]) => !direct || value !== 'value').map(([value, label]) => ({ value: value as string, label }))} value={tab} onChange={value => setTab(value as Tab)} /></div>
+    </>}>
+    <Notice error>{request.error}</Notice>
     {request.loading ? <Loading /> : data && <>
       {Boolean(data.error_type || data.error_message) && <Notice error>{text(data.error_type)}{data.error_message ? ': ' + text(data.error_message) : ''}</Notice>}
       {data.capture_status !== 'available' && <Notice>{captureMessages[String(data.capture_status)] || 'Capture status unavailable'}</Notice>}

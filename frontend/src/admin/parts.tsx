@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 /** Side panel beside the page. It takes focus on opening and gives it back on closing; it is not a modal dialog. */
-export function Drawer({ label, title, actions, header, busy, onClose, children }: { label: string; title: string; actions?: ReactNode; header?: ReactNode; busy?: boolean; onClose: () => void; children: ReactNode }) {
+export function Drawer({ label, title, className = '', actions, header, busy, onClose, children }: { label: string; title: string; className?: string; actions?: ReactNode; header?: ReactNode; busy?: boolean; onClose: () => void; children: ReactNode }) {
   const panel = useRef<HTMLElement>(null), [before] = useState(() => document.activeElement as HTMLElement | null);
   const close = useRef(onClose); close.current = onClose;
   useEffect(() => {
@@ -16,7 +16,7 @@ export function Drawer({ label, title, actions, header, busy, onClose, children 
     addEventListener('keydown', key);
     return () => { removeEventListener('keydown', key); if (before?.isConnected) before.focus({ preventScroll: true }); };
   }, [before]);
-  return <aside className="rq-drawer" ref={panel} tabIndex={-1} aria-busy={busy} aria-label={label}>
+  return <aside className={className ? `rq-drawer ${className}` : 'rq-drawer'} ref={panel} tabIndex={-1} aria-busy={busy} aria-label={label}>
     <header><div className="cu-bar"><h2>{title}</h2>{actions}<button type="button" className="sm rq-close" onClick={onClose} aria-label="Close panel">✕</button></div>{header}</header>
     <div className="rq-body">{children}</div>
   </aside>;
