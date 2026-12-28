@@ -59,7 +59,8 @@ public class AdminAuthFilter extends OncePerRequestFilter {
                 chain.doFilter(request,response);return;
             }
             // Bootstrap access ends as soon as the first account is promoted.
-            if(accounts.hasAdmin() || !PortalTokens.equal(admin,credential(request))) { reject(response,401);return; }
+            if(path.equals(AdminDirectKeyController.PATH) || path.startsWith(AdminDirectKeyController.PATH + "/") ||
+                    accounts.hasAdmin() || !PortalTokens.equal(admin,credential(request))) { reject(response,401);return; }
         }
         String expected = path.equals("/actuator/prometheus") ? metrics : null;
         if (expected != null && !MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),

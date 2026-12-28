@@ -23,6 +23,20 @@ public final class BrokerStore {
     private static final BigDecimal MILLION = BigDecimal.valueOf(1_000_000);
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    public static final String ADMIN_DIRECT = "admin_direct";
+    public static final String ADMIN_DIRECT_PREFIX = "cudk_";
+    public static final String ADMIN_DIRECT_ELIGIBLE = """
+            FROM broker_keys b JOIN members m ON m.id=b.member_id JOIN portal_accounts a ON a.id=m.admin_direct_owner
+            WHERE b.purpose='admin_direct' AND b.active=TRUE AND (b.expires_at IS NULL OR b.expires_at>CURRENT_TIMESTAMP)
+              AND a.role='admin' AND a.disabled_at IS NULL AND a.temporary_password_hash IS NULL
+              AND b.weekly_budget_usd BETWEEN 0.01 AND 100 AND b.rpm BETWEEN 1 AND 120
+              AND b.max_output_tokens BETWEEN 1 AND 128000 AND NULLIF(TRIM(b.allowed_models),'') IS NOT NULL
+            """;
+
+    public static boolean adminDirectToken(String token) {
+        return token != null && token.matches(ADMIN_DIRECT_PREFIX + "[A-Za-z0-9_-]{43}");
+    }
+
     public record Key(String id, String name, String purpose, String memberId, String prefix, boolean active,
                       BigDecimal weeklyBudgetUsd, Integer rpm, List<String> allowedModels, int maxOutputTokens, Instant expiresAt) {
         public boolean allows(String model) { return allowedModels.isEmpty() || allowedModels.contains(model); }
@@ -88,8 +102,14 @@ public final class BrokerStore {
     /** Returns the key only if it exists, is active and unexpired. */
     public Optional<Key> authenticate(String presented, Instant now) {
         if (presented == null || !presented.startsWith("cuvk_") || presented.length() > 200) return Optional.empty();
-        return jdbc.queryForList("SELECT * FROM broker_keys WHERE key_hash=?", hash(presented)).stream().findFirst().map(this::key)
+        return jdbc.queryForList("SELECT * FROM broker_keys WHERE key_hash=? AND purpose<>?", hash(presented), ADMIN_DIRECT).stream().findFirst().map(this::key)
                 .filter(k -> k.active() && (k.expiresAt() == null || k.expiresAt().isAfter(now)));
+    }
+
+    Optional<Key> authenticateAdminDirect(String token) {
+        if (!adminDirectToken(token)) return Optional.empty();
+        return jdbc.queryForList("SELECT b.* " + ADMIN_DIRECT_ELIGIBLE + " AND b.key_hash=?", hash(token))
+                .stream().findFirst().map(this::key).filter(k -> !k.allowedModels().isEmpty());
     }
 
     public Optional<Price> price(String model) {
@@ -97,6 +117,10 @@ public final class BrokerStore {
                 (String) r.get("model"), (BigDecimal) r.get("input_usd_per_mtok"), (BigDecimal) r.get("cached_input_usd_per_mtok"),
                 (BigDecimal) r.get("output_usd_per_mtok"), r.get("long_context_tokens") == null ? null : ((Number) r.get("long_context_tokens")).intValue(),
                 (BigDecimal) r.get("long_input_usd_per_mtok"), (BigDecimal) r.get("long_cached_input_usd_per_mtok"), (BigDecimal) r.get("long_output_usd_per_mtok")));
+    }
+
+    List<String> pricedModels() {
+        return jdbc.queryForList("SELECT model FROM broker_model_prices ORDER BY model", String.class);
     }
 
     /** Whether a call to this model has a known price: from the price list, or the broker's fixed embeddings rate. */
@@ -164,7 +188,13 @@ public final class BrokerStore {
     private Admission reserve(Key key, String model, boolean streaming, BigDecimal estimate, Instant now, Integer items, String gatewayKey) {
         return tx.execute(status -> {
             jdbc.queryForObject("SELECT name FROM coordination_locks WHERE name='openai_broker' FOR UPDATE", String.class);
-            if (items != null && !Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM broker_keys b JOIN virtual_key_requests r ON r.broker_key_id=b.id JOIN portal_accounts a ON a.id=r.account_id JOIN portal_key_requests k ON k.account_id=r.account_id AND k.member_id=b.member_id JOIN members m ON m.id=k.member_id WHERE b.id=? AND b.active AND b.purpose='member_direct' AND (b.expires_at IS NULL OR b.expires_at>CURRENT_TIMESTAMP) AND b.weekly_budget_usd>0 AND b.rpm>0 AND a.role='member' AND k.state='active' AND m.active)", Boolean.class, key.id())))
+            if (ADMIN_DIRECT.equals(key.purpose())) {
+                var current = jdbc.queryForList("SELECT b.* " + ADMIN_DIRECT_ELIGIBLE + " AND b.id=?", key.id())
+                        .stream().findFirst().map(this::key);
+                if (current.isEmpty()) return Admission.denied(null, "invalid_api_key", "Direct API key is invalid or inactive.");
+                if (!current.get().allowedModels().contains(model))
+                    return deny(key, model, streaming, now, 400, "broker_model_not_allowed", "This key may not use this model.");
+            } else if (items != null && !Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM broker_keys b JOIN virtual_key_requests r ON r.broker_key_id=b.id JOIN portal_accounts a ON a.id=r.account_id JOIN portal_key_requests k ON k.account_id=r.account_id AND k.member_id=b.member_id JOIN members m ON m.id=k.member_id WHERE b.id=? AND b.active AND b.purpose='member_direct' AND (b.expires_at IS NULL OR b.expires_at>CURRENT_TIMESTAMP) AND b.weekly_budget_usd>0 AND b.rpm>0 AND a.role='member' AND k.state='active' AND m.active)", Boolean.class, key.id())))
                 return Admission.denied(null, "invalid_api_key", "Direct API key is invalid or inactive.");
             String profileId = null;
             // Only a gateway-provisioned fallback credential may charge a profile.
@@ -225,13 +255,31 @@ public final class BrokerStore {
 
     public IssuedKey create(String name, String purpose, String memberId, BigDecimal budget, Integer rpm, String models,
                             int maxOutputTokens, Instant expiresAt, String actor) {
-        byte[] bytes = new byte[32]; RANDOM.nextBytes(bytes);
-        String key = "cuvk_" + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        if (ADMIN_DIRECT.equals(purpose)) throw new IllegalArgumentException("Use the Direct API key issuer");
+        String key = newToken("cuvk_");
         String id = UUID.randomUUID().toString(), prefix = key.substring(0, 12);
         String sealed = vault().map(v -> v.seal("broker:" + id, key)).orElse(null);
         jdbc.update("INSERT INTO broker_keys(id,name,purpose,member_id,key_hash,key_prefix,key_sealed,weekly_budget_usd,rpm,allowed_models,max_output_tokens,expires_at,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 id, name, purpose, memberId, hash(key), prefix, sealed, budget, rpm, models, maxOutputTokens, expiresAt == null ? null : Timestamp.from(expiresAt), actor);
         return new IssuedKey(id, key, prefix);
+    }
+
+    /** One-time reveal: no sealed copy and no broker-admin lifecycle operations. */
+    public IssuedKey createAdminDirect(String name, String memberId, BigDecimal budget, int rpm,
+                                       List<String> models, int maxOutputTokens, String actor) {
+        String key = newToken(ADMIN_DIRECT_PREFIX);
+        String id = UUID.randomUUID().toString(), prefix = key.substring(0, 12);
+        jdbc.update("""
+            INSERT INTO broker_keys(id,name,purpose,member_id,key_hash,key_prefix,weekly_budget_usd,rpm,allowed_models,max_output_tokens,created_by)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?)
+            """, id, name, ADMIN_DIRECT, memberId, hash(key), prefix, budget, rpm, String.join(",", models), maxOutputTokens, actor);
+        return new IssuedKey(id, key, prefix);
+    }
+
+    private static String newToken(String prefix) {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return prefix + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private Optional<dev.subscriptionmeter.security.MemberKeyVault> vault() {
@@ -240,19 +288,19 @@ public final class BrokerStore {
 
     /** Empty if the key is unknown, or was sealed under a different admin token. */
     public Optional<String> reveal(String id) {
-        var rows = jdbc.queryForList("SELECT key_sealed FROM broker_keys WHERE id=?", String.class, id);
+        var rows = jdbc.queryForList("SELECT key_sealed FROM broker_keys WHERE id=? AND purpose<>?", String.class, id, ADMIN_DIRECT);
         if (rows.isEmpty() || rows.getFirst() == null) return Optional.empty();
         return vault().flatMap(v -> v.open("broker:" + id, rows.getFirst()));
     }
 
     public boolean exists(String id) {
-        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM broker_keys WHERE id=?", Integer.class, id);
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM broker_keys WHERE id=? AND purpose<>?", Integer.class, id, ADMIN_DIRECT);
         return n != null && n > 0;
     }
 
     public boolean update(String id, String name, BigDecimal budget, Integer rpm, String models, int maxOutputTokens, Instant expiresAt, boolean active) {
-        return jdbc.update("UPDATE broker_keys SET name=?,weekly_budget_usd=?,rpm=?,allowed_models=?,max_output_tokens=?,expires_at=?,active=?,revoked_at=CASE WHEN ? THEN NULL ELSE COALESCE(revoked_at,CURRENT_TIMESTAMP) END WHERE id=?",
-                name, budget, rpm, models, maxOutputTokens, expiresAt == null ? null : Timestamp.from(expiresAt), active, active, id) == 1;
+        return jdbc.update("UPDATE broker_keys SET name=?,weekly_budget_usd=?,rpm=?,allowed_models=?,max_output_tokens=?,expires_at=?,active=?,revoked_at=CASE WHEN ? THEN NULL ELSE COALESCE(revoked_at,CURRENT_TIMESTAMP) END WHERE id=? AND purpose<>?",
+                name, budget, rpm, models, maxOutputTokens, expiresAt == null ? null : Timestamp.from(expiresAt), active, active, id, ADMIN_DIRECT) == 1;
     }
 
     public void setCap(BigDecimal cap, String actor) {
@@ -284,7 +332,7 @@ public final class BrokerStore {
         result.put("remainingUsd", cap.subtract(spent).max(BigDecimal.ZERO));
         result.put("settings", jdbc.queryForMap("SELECT updated_at AS \"updatedAt\",updated_by AS \"updatedBy\" FROM broker_settings WHERE id=1"));
         var keys = new ArrayList<Map<String, Object>>();
-        for (var r : jdbc.queryForList("SELECT * FROM broker_keys ORDER BY active DESC,created_at")) {
+        for (var r : jdbc.queryForList("SELECT * FROM broker_keys WHERE purpose<>? ORDER BY active DESC,created_at", ADMIN_DIRECT)) {
             var k = key(r);
             var row = new LinkedHashMap<String, Object>();
             row.put("id", k.id()); row.put("name", k.name()); row.put("purpose", k.purpose()); row.put("memberId", k.memberId());

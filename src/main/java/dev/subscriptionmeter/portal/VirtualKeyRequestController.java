@@ -86,6 +86,10 @@ public class VirtualKeyRequestController {
 
     /** A provisioning form opened before this field existed does not send maxOutputTokens; it keeps the 4096 it was built for. */
     private static DirectVirtualKeys.Limits limits(JsonNode body, boolean requireMaxOutput) {
+        return limits(body, requireMaxOutput, 0);
+    }
+
+    static DirectVirtualKeys.Limits limits(JsonNode body, boolean requireMaxOutput, int extraFields) {
         var maxOutput = body.path("maxOutputTokens");
         boolean hasMaxOutput = !maxOutput.isMissingNode();
         if (hasMaxOutput ? !maxOutput.isIntegralNumber() || !maxOutput.canConvertToInt() || maxOutput.asInt()<1 || maxOutput.asInt()>128_000
@@ -93,7 +97,7 @@ public class VirtualKeyRequestController {
         var budget = body.path("weeklyBudgetUsd");
         var rpm = body.path("rpm");
         var models = body.path("allowedModels");
-        if (body.size()!=(hasMaxOutput ? 4 : 3) || !budget.isNumber() || !rpm.isIntegralNumber() || !rpm.canConvertToInt()
+        if (body.size()!=(hasMaxOutput ? 4 : 3) + extraFields || !budget.isNumber() || !rpm.isIntegralNumber() || !rpm.canConvertToInt()
                 || rpm.asInt()<1 || rpm.asInt()>120 || !models.isArray() || models.isEmpty() || models.size()>20) throw invalid();
         var cap = budget.decimalValue();
         if (cap.scale()>2 || cap.compareTo(new java.math.BigDecimal("0.01"))<0 || cap.compareTo(new java.math.BigDecimal("100"))>0) throw invalid();
@@ -125,7 +129,7 @@ public class VirtualKeyRequestController {
         return body.get(name);
     }
 
-    private static JsonNode object(HttpServletRequest request) throws IOException {
+    static JsonNode object(HttpServletRequest request) throws IOException {
         if (request.getContentLengthLong() > MAX_BODY_BYTES) throw tooLarge();
         byte[] bytes = request.getInputStream().readNBytes(MAX_BODY_BYTES + 1);
         if (bytes.length > MAX_BODY_BYTES) throw tooLarge();
@@ -138,7 +142,7 @@ public class VirtualKeyRequestController {
         }
     }
 
-    private static ResponseStatusException invalid() {
+    static ResponseStatusException invalid() {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid form fields");
     }
 

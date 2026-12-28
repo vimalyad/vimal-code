@@ -96,10 +96,9 @@ public class DirectVirtualKeys {
         return links.getFirst();
     }
 
-    private void requirePriced(List<String> models) {
-        var unpriced = models.stream().filter(model -> !store.priced(model)).toList();
-        if (!unpriced.isEmpty())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No price is set for " + String.join(", ", unpriced) + ". Choose priced models.");
+    void requirePriced(List<String> models) {
+        if (models.stream().anyMatch(model -> !store.priced(model)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No price is set for one or more selected models. Choose priced models.");
     }
 
     @Transactional
@@ -144,6 +143,10 @@ public class DirectVirtualKeys {
     }
 
     public Optional<String> owner(String token) {
+        if (BrokerStore.adminDirectToken(token)) {
+            return jdbc.queryForList("SELECT b.member_id " + BrokerStore.ADMIN_DIRECT_ELIGIBLE + " AND b.key_hash=?",
+                    String.class, BrokerStore.hash(token)).stream().findFirst();
+        }
         if (token == null || !token.matches("cuvk_[A-Za-z0-9_-]{43}")) return Optional.empty();
         return jdbc.queryForList("SELECT b.member_id " + ELIGIBLE + " AND b.key_hash=?",
                 String.class, BrokerStore.hash(token)).stream().findFirst();

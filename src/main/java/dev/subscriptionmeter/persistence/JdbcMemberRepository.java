@@ -54,7 +54,7 @@ public class JdbcMemberRepository implements MemberRepository {
                 """, this::map, hash, hash);
         return matches.size()==1 ? Optional.of(matches.getFirst()) : Optional.empty();
     }
-    public List<Member> list() { return jdbc.query(DEFAULT_KEY_MEMBER + "ORDER BY m.created_at", this::map); }
+    public List<Member> list() { return jdbc.query(DEFAULT_KEY_MEMBER + "WHERE m.admin_direct_owner IS NULL ORDER BY m.created_at", this::map); }
     public boolean revoke(String id) {
         return locked(id, false, () -> {
             jdbc.update("UPDATE members SET active=FALSE WHERE id=?", id);
@@ -144,7 +144,7 @@ public class JdbcMemberRepository implements MemberRepository {
                   FROM requests WHERE %s AND started_at>=? GROUP BY COALESCE(gateway_key_id,member_id)
                 """.formatted(GATEWAY),rs->{ used.put(rs.getString("key_id"),new Use(rs.getTimestamp("last_used").toInstant(),rs.getLong("requests"),rs.getLong("tokens"))); },Timestamp.from(since));
         var result=new LinkedHashMap<String,List<KeyActivity>>();
-        for(String member:jdbc.queryForList("SELECT id FROM members ORDER BY name,id",String.class))
+        for(String member:jdbc.queryForList("SELECT id FROM members WHERE admin_direct_owner IS NULL ORDER BY name,id",String.class))
             result.put(member,gatewayKeys(member).stream().map(key->{
                 var use=used.getOrDefault(key.id(),new Use(null,0,0));
                 return new KeyActivity(key,use.last(),use.requests(),use.tokens());

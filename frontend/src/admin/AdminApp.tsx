@@ -10,6 +10,7 @@ import type { Row } from './ui';
 import { Header, Tabs } from '../shared/design/Shell';
 import { destinations, findSettings, groups, link, resolveRoute, tabs, usage, type Page } from './navigation';
 const Broker = lazy(() => import('./Broker'));
+const AdminDirectKeys = lazy(() => import('./AdminDirectKeys'));
 const VirtualKeyReviews = lazy(() => import('./VirtualKeyReviews'));
 const UsageWorkspace = lazy(() => import('../shared/UsageWorkspace'));
 const PlanAllowance = lazy(() => import('./QuotaUsage'));
@@ -133,6 +134,7 @@ function Content({ page, item, user, onUser }: { page: Page; item: string; user:
       return (
         <>
           <Heading title="Virtual keys" />
+          <AdminDirectKeys />
           <VirtualKeyReviews />
           <Broker view="keys" />
         </>

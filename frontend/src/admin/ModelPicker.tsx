@@ -9,8 +9,8 @@ const same = (a: string[], b: string[]) => a.length === b.length && a.every(valu
 type Section = { id: string; label: string; models: string[]; note?: string };
 
 /** Models a key may call: what is chosen, as removable chips, above a searchable list with the newest first. */
-export function ModelPicker({ prices, values, onChange, max, direct = false, disabled = false }: {
-  prices: Price[]; values: string[]; onChange: (values: string[]) => void; max: number; direct?: boolean; disabled?: boolean;
+export function ModelPicker({ prices, values, onChange, max, direct = false, requireEmbeddingSelection = false, disabled = false }: {
+  prices: Price[]; values: string[]; onChange: (values: string[]) => void; max: number; direct?: boolean; requireEmbeddingSelection?: boolean; disabled?: boolean;
 }) {
   const id = useId(), [filter, setFilter] = useState(''), [older, setOlder] = useState(false);
   const names = prices.map(price => price.model), latest = latestModels(names), query = filter.trim().toLowerCase();
@@ -21,7 +21,7 @@ export function ModelPicker({ prices, values, onChange, max, direct = false, dis
   ]);
   const groups = groupModels(names);
   const sections: Section[] = [...groups.filter(group => group.id !== 'older'),
-    ...(embeddings.length ? [{ id: 'embeddings', label: 'Embeddings', models: embeddings.map(item => item.model), note: 'Every direct key can call these, ticked or not.' }] : []),
+    ...(embeddings.length ? [{ id: 'embeddings', label: 'Embeddings', models: embeddings.map(item => item.model), note: requireEmbeddingSelection ? 'Select to allow embeddings on this key.' : 'Every member direct key can call these, ticked or not.' }] : []),
     ...groups.filter(group => group.id === 'older')];
   const shown = sections.map(section => ({ ...section, models: section.models.filter(model => model.toLowerCase().includes(query)) })).filter(section => section.models.length);
   const toggle = (model: string) => onChange(values.includes(model) ? values.filter(value => value !== model) : [...values, model]);
