@@ -115,6 +115,7 @@ button.cu-badge { background: none; padding-block: 0; min-height: 0; }
 .mp-list label { display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-weight: 400; cursor: pointer; } .mp-list label:hover { background: var(--bg-subtle); } .mp-list label input { margin: 0; } .mp-list small { margin-left: auto; text-align: right; color: var(--fg-muted); font-size: 12px; }
 .mp-blocked p { margin: 0 0 6px; color: var(--serious); font-size: 13px; } .mp-blocked p::before { content: '⚠ '; }
 .mp-scope { margin-bottom: 16px; } .mp-scope p { margin: 8px 0 0; }
+.bk-rate-check { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
 .bk-strip .rq-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 24px; }
 @media (max-width: 760px) {
   .mp-list label { min-height: 44px; } .mp-chips button { min-height: 36px; min-width: 36px; }
