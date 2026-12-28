@@ -31,9 +31,17 @@ public class JdbcMemberRepository implements MemberRepository {
                 rs.getBoolean("active"), rs.getObject("rpm",Integer.class), rs.getObject("concurrency",Integer.class),
                 rs.getString("gateway_key_id"));
     }
-    public void add(Member m, String hash, String sealed) {
-        jdbc.update("INSERT INTO members(id,name,key_hash,key_sealed,key_prefix,active,rpm,concurrency_limit,gateway_key_rpm,gateway_key_concurrency) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                m.id(), m.name(), hash, sealed, m.keyPrefix(), m.active(), m.rpm(), m.concurrency(), m.rpm(), m.concurrency());
+    public boolean add(Member m, String hash, String sealed, String profileId) {
+        return Boolean.TRUE.equals(tx.execute(status -> {
+            // Serialize with profile archival, as for other profile assignments.
+            if (jdbc.queryForList("SELECT id FROM key_profiles WHERE id=? AND archived_at IS NULL FOR UPDATE", profileId).isEmpty())
+                return false;
+            jdbc.update("""
+                    INSERT INTO members(id,name,key_hash,key_sealed,key_prefix,active,rpm,concurrency_limit,
+                        gateway_key_rpm,gateway_key_concurrency,gateway_key_profile_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                    """, m.id(), m.name(), hash, sealed, m.keyPrefix(), m.active(), m.rpm(), m.concurrency(), m.rpm(), m.concurrency(), profileId);
+            return true;
+        }));
     }
     public Optional<Member> findActiveByKeyHash(String hash) {
         var matches = jdbc.query(DEFAULT_KEY_MEMBER + """

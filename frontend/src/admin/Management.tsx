@@ -68,7 +68,7 @@ function MemberStatus({ member }: { member: Member }) {
 export function Members({ item }: { item: string }) {
   const defaults=useMemberDefaults();
   const members = useResource<Member[]>('/admin/members'), create = useMutation(), revoke = useMutation();
-  const [name, setName] = useState('');
+  const [name, setName] = useState(''), [profileId, setProfileId] = useState('default');
   const assignments = useAssignments(() => refresh());
   const [showCreate, setShowCreate] = useState(false), [search, setSearch] = useState(''), [state, setState] = useState('active');
   const visibleMembers = filterMembers(members.data, search, state);
@@ -93,11 +93,13 @@ export function Members({ item }: { item: string }) {
     catch (failure) { reveal.clearError(); setRevealNote(failure instanceof ApiError && failure.status === 409 ? member.name + '’s current key is unavailable. Rotate the key in Managed keys or through the member portal to get a replacement.' : 'Could not load the key. Try again.'); }
   }
   async function submit(event: FormEvent) {
-    event.preventDefault(); setIssued(''); setCopyMessage('');
-    try { const result = await create.run<{ key: string }>('/admin/members', 'POST', { name: name.trim(), ...defaults.values }); if (result) { setIssued(result.key); setName(''); refresh(); } } catch { /* hook renders error */ }
+    event.preventDefault();
+    if (!assignments.profileOptions.some(option => option.value === profileId)) return;
+    setIssued(''); setCopyMessage('');
+    try { const result = await create.run<{ key: string }>('/admin/members', 'POST', { name: name.trim(), ...defaults.values, profileId }); if (result) { setIssued(result.key); setName(''); setProfileId('default'); refresh(); } } catch { /* hook renders error */ }
   }
   const copy = async (key: string, say: (message: string) => void) => { try { await navigator.clipboard.writeText(key); say('Key copied.'); } catch { say('Clipboard unavailable. Select and copy the key directly.'); } };
-  return <><Heading title="Members & keys" subtitle="Give keys a profile here. Open a member to show, manage, revoke or restore access."><div className="cu-heading-actions"><button onClick={refresh} disabled={members.loading || activity.loading}>Refresh</button><button className="cu-primary" onClick={() => setShowCreate(true)}>Create member key</button></div></Heading>
+  return <><Heading title="Members & keys" subtitle="Give keys a profile here. Open a member to show, manage, revoke or restore access."><div className="cu-heading-actions"><button onClick={refresh} disabled={members.loading || activity.loading}>Refresh</button><button className="cu-primary" onClick={() => { setProfileId('default'); setShowCreate(true); }}>Create member key</button></div></Heading>
     <Notice error>{members.error || activity.error}</Notice>
     <MemberFilters {...{ search, setSearch, state, setState }} />{assignments.toolbar}
     {!members.data || !activity.data ? (members.loading || activity.loading) && <Loading /> : <div className="rq-list"><Table label="Members and keys" headings={['Member', 'Keys and profiles', 'Requests (7d)', '']} empty={!visibleMembers?.length}>{visibleMembers?.map(member => { const keys = keysOf(member.id).filter(key => key.active);
@@ -105,7 +107,10 @@ export function Members({ item }: { item: string }) {
         <td>{keys.length ? keys.map(key => <div className="cu-key-line" key={key.id}>{assignments.control(member.id, key, true)}</div>) : <span className="cu-muted">No active keys</span>}</td>
         <td>{figure(keysOf(member.id).reduce((sum, key) => sum + key.requests, 0))}</td><td><button className="sm" onClick={() => setOpen(member.id)}>Manage</button></td></tr>; })}</Table></div>}
     {showCreate && <Drawer label="Create a member key" title="Create a member key" onClose={() => { setShowCreate(false); setIssued(''); setCopyMessage(''); }}>
-      <form onSubmit={submit} className="cu-form"><label>Name<input autoFocus required maxLength={100} value={name} onChange={event => setName(event.target.value)} /></label><p className="cu-muted">New keys start on Default. Members can also request their own key through the member portal.</p>{defaults.fields}<button className="cu-primary" disabled={create.busy||!defaults.valid}>Create member key</button></form><Notice error>{create.error}</Notice>
+      <form onSubmit={submit} className="cu-form"><label>Name<input autoFocus required maxLength={100} value={name} onChange={event => setName(event.target.value)} /></label>{assignments.profilesLoading ? <Loading /> : assignments.profileOptions.length > 0 ?
+        <Select label="Profile" value={profileId} items={assignments.profileOptions} onChange={setProfileId} disabled={create.busy} /> :
+        <Notice error>Profiles are unavailable. Close this panel and reload the page to try again.</Notice>}
+      <p className="cu-muted">Members can also request their own key through the member portal.</p>{defaults.fields}<button className="cu-primary" disabled={create.busy || !defaults.valid || !assignments.profileOptions.some(option => option.value === profileId)}>Create member key</button></form><Notice error>{create.error}</Notice>
       {issued && <div className="cu-secret"><p>Copy this key for the member. You can view it again later with Show key.</p><code>{issued}</code><div className="cu-bar"><button onClick={() => void copy(issued, setCopyMessage)}>Copy key</button><button onClick={() => { setIssued(''); setCopyMessage('Key hidden.'); }}>Hide key</button><span role="status">{copyMessage}</span></div></div>}</Drawer>}
     {item && members.data && !chosen && open && <Notice error>That member no longer exists. <a href={link('settings/members')}>Show all members</a></Notice>}
     {chosen && <Drawer key={open} label={'Manage ' + chosen.name} title={chosen.name} onClose={close} header={<div className="cu-bar"><MemberStatus member={chosen} /></div>}>

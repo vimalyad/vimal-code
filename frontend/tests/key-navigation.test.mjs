@@ -1,3 +1,4 @@
+import { nextNumberedName, subscriptionAccountDefaults } from '../src/shared/formDefaults.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { keepKeysMounted, whileIssuingKey } from '../src/shared/keyNavigation.ts';
@@ -41,5 +42,24 @@ test('only extra subscriptions can be reserved and hidden thresholds cannot inva
   }
   assert.deepEqual(reservationFields(true, 'member', false, '60'), {
     reservedFor: 'member', reservedExclusive: false, spareBelowPercent: 60,
+  });
+});
+
+
+test('new form names fill the first gap and avoid case and whitespace collisions', () => {
+  assert.equal(nextNumberedName('Profile', ['Default', 'Profile 1', 'Profile 3']), 'Profile 2');
+  assert.equal(nextNumberedName('Key', ['Personal', ' key 1 ', 'Key 2']), 'Key 3');
+});
+
+test('account defaults skip occupied names, IDs, labels and paths and follow provider', () => {
+  const existing = [
+    { name: 'Claude 1', id: 'primary', account: 'primary', credentialFile: null },
+    { name: 'Other', id: 'claude-2', account: 'claude-3', credentialFile: '/run/control-usage-extra/claude-4' },
+  ];
+  assert.deepEqual(subscriptionAccountDefaults('anthropic', existing), {
+    name: 'Claude 5', id: 'claude-5', account: 'claude-5', credential: '/run/control-usage-extra/claude-5',
+  });
+  assert.deepEqual(subscriptionAccountDefaults('codex', existing), {
+    name: 'Codex 1', id: 'codex-1', account: 'codex-1', credential: '/run/control-usage-extra/codex-1',
   });
 });

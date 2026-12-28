@@ -1,3 +1,4 @@
+import { subscriptionAccountDefaults } from '../shared/formDefaults';
 import { reservationFields, supportsReservation } from './reservation';
 import { StatusLabel } from '../shared/design';
 import { useEffect, useState } from 'react';
@@ -77,7 +78,7 @@ export default function Routing({view,item=''}:{view:'accounts'|'mapping'|'rules
         <div className="cu-bar"><button className="sm" onClick={() => { setEditing(d); setAdding(false); }} aria-label={'Edit ' + d.name}>Edit</button>{!d.seeded && <button className="sm" aria-label={'Remove ' + d.name} onClick={() => setRemoving(d)}>Remove</button>}</div></article>; })}</div>
       {unlisted.length > 0 && <Panel title="Also served in the last 24 hours"><Table headings={['Served by', 'Requests']}>{unlisted.map(row => <tr key={row.provider + row.account}><td>{row.provider} · {row.account}</td><td>{figure(row.requests)}</td></tr>)}</Table></Panel>}
       {editing && <DeploymentForm key={editing.id} existing={editing} busy={save.busy} error={save.error} onCancel={closeEditor} onSave={(id, body) => saveDeployment(id, body, false)} />}
-      {adding && <DeploymentForm busy={save.busy} error={save.error} onCancel={closeEditor} onSave={(id, body) => saveDeployment(id, body, true)} />}
+      {adding && <DeploymentForm deployments={data.deployments} busy={save.busy} error={save.error} onCancel={closeEditor} onSave={(id, body) => saveDeployment(id, body, true)} />}
       {removing && <Confirm title={'Remove ' + removing.name + '?'} description="Requests stop using this account within a few seconds. Its credential file stays on the server." busy={save.busy} onClose={() => setRemoving(null)} onConfirm={async () => { try { await save.run('/admin/routing/deployments/' + encodeURIComponent(removing.id), 'DELETE'); status.refresh(); } catch { /* shown above */ } setRemoving(null); }} />}
 
       </>:<Panel title={view === 'mapping' ? 'Which model answers' : 'Retries and timeouts'}>
@@ -117,11 +118,16 @@ export default function Routing({view,item=''}:{view:'accounts'|'mapping'|'rules
   </>;
 }
 
-function DeploymentForm({ existing, busy, error, onSave, onCancel }: { existing?: DeploymentRow; busy: boolean; error: string; onSave: (id: string, body: Record<string, unknown>) => void; onCancel: () => void }) {
-  const [id, setId] = useState(existing?.id ?? ''), [name, setName] = useState(existing?.name ?? ''), [kind, setKind] = useState<string>(existing?.kind ?? 'anthropic');
-  const [account, setAccount] = useState(existing?.account ?? ''), [priority, setPriority] = useState(String(existing?.priority ?? 1)), [weight, setWeight] = useState(String(existing?.weight ?? 100));
-  const [enabled, setEnabled] = useState(String(existing?.enabled ?? true)), [cap, setCap] = useState(existing?.maxConcurrency == null ? '' : String(existing.maxConcurrency));
-  const [context, setContext] = useState(existing?.contextWindowTokens == null ? '' : String(existing.contextWindowTokens)), [credential, setCredential] = useState(existing?.credentialFile ?? '');
+function DeploymentForm({ existing, deployments = [], busy, error, onSave, onCancel }: { existing?: DeploymentRow; deployments?: DeploymentRow[]; busy: boolean; error: string; onSave: (id: string, body: Record<string, unknown>) => void; onCancel: () => void }) {
+  const [kind, setKind] = useState<string>(existing?.kind ?? 'anthropic');
+  const suggested = subscriptionAccountDefaults(kind, deployments);
+  const [draftId, setId] = useState(existing?.id), [draftName, setName] = useState(existing?.name);
+  const [draftAccount, setAccount] = useState(existing?.account);
+  const id = draftId ?? suggested.id, name = draftName ?? suggested.name, account = draftAccount ?? suggested.account;
+  const [priority, setPriority] = useState(String(existing?.priority ?? 1)), [weight, setWeight] = useState(String(existing?.weight ?? 100));
+  const [enabled, setEnabled] = useState(String(existing?.enabled ?? true)), [cap, setCap] = useState(existing ? String(existing.maxConcurrency ?? '') : '20');
+  const [context, setContext] = useState(existing?.contextWindowTokens == null ? '' : String(existing.contextWindowTokens)), [draftCredential, setCredential] = useState(existing ? existing.credentialFile ?? '' : undefined);
+  const credential = draftCredential ?? suggested.credential;
   const canReserve = !existing || supportsReservation(existing);
   const members=useResource<{id:string;name:string;active:boolean}[]>(canReserve ? '/admin/members' : null)
   const [reserved,setReserved]=useState(existing?.reservedFor??'')
@@ -135,15 +141,15 @@ function DeploymentForm({ existing, busy, error, onSave, onCancel }: { existing?
   return <Drawer label={title} title={title} onClose={onCancel}>
     {!existing && <p className="cu-muted">Put the new account’s credential file in the server’s <code>secrets/extra-credentials/</code> folder (for a Claude subscription: its OAuth token; for Codex: an access token kept fresh by a refresher). It appears in the app at <code>/run/control-usage-extra/&lt;file&gt;</code>.</p>}
     <form className="cu-filter-grid" onSubmit={e => { e.preventDefault(); onSave(existing ? existing.id : id.trim(), { name: name.trim(), kind, account: account.trim(), priority: Number(priority), weight: Number(weight), enabled: enabled === 'true', maxConcurrency: optional(cap), contextWindowTokens: optional(context), credentialFile: credential.trim() || null, ...reservation }); }}>
-      {!existing && <label>ID<input required pattern="[a-z0-9-]{3,40}" title="3–40 lowercase letters, digits or dashes" value={id} onChange={e => setId(e.target.value)} placeholder="claude-team-2" /></label>}
+      {!existing && <label>ID<input required pattern="[a-z0-9\-]{3,40}" title="3–40 lowercase letters, digits or dashes" value={id} onChange={e => setId(e.target.value)} placeholder="claude-team-2" /></label>}
       <label>Name<input required maxLength={100} value={name} onChange={e => setName(e.target.value)} /></label>
       {!existing && <Select label="Kind" value={kind} onChange={setKind} items={[{ value: 'anthropic', label: 'Claude subscription' }, { value: 'codex', label: 'Codex login' }]} />}
-      {!existing && <label>Account label<input required pattern="[a-z0-9-]{2,80}" title="2–80 lowercase letters, digits or dashes" value={account} onChange={e => setAccount(e.target.value)} placeholder="claude-team-2" /></label>}
+      {!existing && <label>Account label<input required pattern="[a-z0-9\-]{2,80}" title="2–80 lowercase letters, digits or dashes" value={account} onChange={e => setAccount(e.target.value)} placeholder="claude-team-2" /></label>}
       <Select label="Enabled" value={enabled} onChange={setEnabled} items={onOff} />
       <label>Weight<input required type="number" min="1" max="1000" value={weight} onChange={e => setWeight(e.target.value)} /></label>
       <label>Concurrency cap (empty = none)<input type="number" min="1" max="1000" value={cap} onChange={e => setCap(e.target.value)} /></label>
       <label>Context window, tokens (empty = unknown)<input type="number" min="1000" max="10000000" value={context} onChange={e => setContext(e.target.value)} /></label>
-      {!(existing?.seeded) && existing?.kind !== 'broker' && <label>Credential file<input required={!existing} pattern="/run/control-usage-extra/[A-Za-z0-9._-]+" title="A file in /run/control-usage-extra/" value={credential} onChange={e => setCredential(e.target.value)} placeholder="/run/control-usage-extra/claude-team-2" /></label>}
+      {!(existing?.seeded) && existing?.kind !== 'broker' && <label>Credential file<input required={!existing} pattern="/run/control-usage-extra/[A-Za-z0-9._\-]{1,100}" title="A file in /run/control-usage-extra/" value={credential} onChange={e => setCredential(e.target.value)} placeholder="/run/control-usage-extra/claude-team-2" /></label>}
       <details className="legacy-settings" onInvalid={event => { event.currentTarget.open = true; }}>
         <summary>{canReserve ? 'Priority and reservations without a profile' : 'Priority without a profile'}</summary>
         <p className="cu-muted">These rules only apply to traffic without a profile. To limit access for gateway keys, edit their <a href="#/settings/profiles">Profiles</a>.</p>

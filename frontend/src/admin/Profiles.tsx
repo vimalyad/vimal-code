@@ -1,3 +1,4 @@
+import { nextNumberedName } from '../shared/formDefaults';
 import { Figure, short } from '../shared/Figure';
 import { useEffect, useState } from 'react';
 import { link } from './navigation';
@@ -37,11 +38,11 @@ export default function Profiles({ item }: { item: string }) {
   }
   return <><Heading title="Profiles" subtitle="Each gateway key has its own request limits. Keys on the same profile share one paid budget.">
     <div className="cu-bar"><button onClick={profiles.refresh} disabled={profiles.loading}>Refresh</button>
-      <button className="cu-primary" disabled={mutation.busy} onClick={() => setEdit('new')}>Create profile</button></div>
+      <button className="cu-primary" disabled={mutation.busy || !profiles.data || !routing.data} onClick={() => setEdit('new')}>Create profile</button></div>
   </Heading>
-    <Notice error>{profiles.error || mutation.error}</Notice>
+    <Notice error>{profiles.error || routing.error || mutation.error}</Notice>
     {!opened && profiles.data && !linked && <Notice error>That profile no longer exists or is archived.</Notice>}
-    {edit && <Editor key={edit === 'new' ? 'new' : edit.id} profile={edit === 'new' ? undefined : edit} close={close} saved={profiles.refresh} />}
+    {edit && (edit !== 'new' || (profiles.data && routing.data)) && <Editor key={edit === 'new' ? 'new' : edit.id} profile={edit === 'new' ? undefined : edit} profiles={profiles.data ?? []} deployments={routing.data?.deployments ?? []} close={close} saved={profiles.refresh} />}
     {profiles.loading && !profiles.data ? <Loading /> : <div className="cu-cards">{profiles.data?.filter(p => !p.archivedAt).map(p => <article className="cu-item" key={p.id} aria-label={p.name}>
       <div className="cu-split"><h2>{p.name}</h2><a href={link('keys', p.id)} aria-label={short(p.keys.length) + ' keys on ' + p.name}><Figure value={p.keys.length} /> {p.keys.length === 1 ? 'key' : 'keys'}</a></div>
       <p className="cu-muted">{p.description || 'No description'}</p>
@@ -56,9 +57,17 @@ export default function Profiles({ item }: { item: string }) {
   </>;
 }
 
-function Editor({ profile, close, saved }: { profile?: Profile; close: () => void; saved: () => void }) {
+function Editor({ profile, profiles, deployments, close, saved }: { profile?: Profile; profiles: Profile[]; deployments: Deployment[]; close: () => void; saved: () => void }) {
   const routing = useResource<{ deployments: Deployment[] }>('/admin/routing'), mutation = useMutation();
-  const [form, setForm] = useState<Policy>(profile ?? initial);
+  const defaultAccounts = profiles.find(p => p.id === 'default')?.allowedDeployments ?? [];
+  const availableAccounts = defaultAccounts.filter(id => deployments.some(d => d.id === id && ['anthropic', 'codex'].includes(d.kind)));
+  const [form, setForm] = useState<Policy>(() => profile ?? {
+    ...initial, name: nextNumberedName('Profile', profiles.map(p => p.name)),
+    allowedDeployments: availableAccounts,
+  });
+  const [descriptionEdited, setDescriptionEdited] = useState(false);
+  const description = profile || descriptionEdited ? form.description :
+    `${form.allowedDeployments.length} ${form.allowedDeployments.length === 1 ? 'account' : 'accounts'} · ${limits(form)}`;
   const change = (fields: Partial<Policy>) => setForm({ ...form, ...fields });
   const accounts = form.allowedDeployments;
   const choices = routing.data?.deployments.filter(d => ['anthropic', 'codex'].includes(d.kind))
@@ -80,15 +89,16 @@ function Editor({ profile, close, saved }: { profile?: Profile; close: () => voi
   const title = profile ? 'Edit ' + profile.name : 'Create profile';
   return <Drawer label={title} title={title} onClose={close}>
     <Notice error>{routing.error}</Notice>
+    {!profile && availableAccounts.length !== defaultAccounts.length && <Notice>Accounts that no longer exist were not copied from Default.</Notice>}
     <form onSubmit={async event => {
       event.preventDefault();
-      const body = { ...Object.fromEntries(Object.keys(initial).map(k => [k, form[k as keyof Policy]])), scriptDeployment: form.scriptDeployment ?? '' };
+      const body = { ...Object.fromEntries(Object.keys(initial).map(k => [k, form[k as keyof Policy]])), description, scriptDeployment: form.scriptDeployment ?? '' };
       try { await mutation.run(profile ? path + '/' + profile.id : path, profile ? 'PUT' : 'POST', body); saved(); close(); }
       catch { /* keep draft */ }
     }}>
       <div className="cu-filter-grid cu-align-top">
         <label>Name<input autoFocus required pattern=".*\S.*" title="Enter a name" maxLength={100} value={form.name} onChange={e => change({ name: e.target.value })} /></label>
-        <label>Description<input value={form.description} onChange={e => change({ description: e.target.value })} /></label>
+        <label>Description<input value={description} onChange={e => { setDescriptionEdited(true); change({ description: e.target.value }); }} /></label>
         {number('rpm', 'Requests per minute')}{number('concurrency', 'Concurrent requests')}
         <MultiSelect label="Allowed accounts" values={accounts} items={choices} onChange={allowedDeployments => change({ allowedDeployments })} />
         <Select label="New sessions" value={form.accountMode} onChange={accountMode => change({ accountMode })}
@@ -148,5 +158,5 @@ export function useAssignments(refresh: () => void) {
       {!compact && <span className="cu-muted">{limits(key)} · <a href={link('settings/profiles', key.profileId)}>Edit profile</a></span>}
     </div>;
   }
-  return { toolbar, control, error: mutation.error };
+  return { toolbar, control, error: mutation.error, profileOptions: items, profilesLoading: profiles.loading };
 }

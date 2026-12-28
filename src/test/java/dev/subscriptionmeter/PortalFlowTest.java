@@ -467,6 +467,33 @@ class PortalFlowTest {
                 .isEqualTo("Usage limit reached for your key. Please try again later.");
     }
 
+    @Test void adminCreatesOriginalKeyWithSelectedProfileOrDefault() throws Exception {
+        Login admin = register();
+        jdbc.update("UPDATE portal_accounts SET role='admin' WHERE id=?", admin.id());
+        String name = "Profile choice " + UUID.randomUUID();
+        String path = "/admin/members";
+        try {
+            String archived = json(adminCall(admin,"POST","/admin/api/profiles",Map.of(
+                    "name",name,"rpm",7,"allowedDeployments",List.of(),"accountMode","rotate","paidFallbackEnabled",false),201)).path("id").asString();
+            adminCall(admin,"POST","/admin/api/profiles/"+archived+"/archive",null,204);
+            for (String invalid : List.of(archived, "unknown", ""))
+                adminCall(admin,"POST",path,Map.of("name",name,"profileId",invalid),400);
+            assertThat(jdbc.queryForList("SELECT id FROM members WHERE name=?",String.class,name)).isEmpty();
+            for (String expected : List.of("admin","default")) {
+                var body = new HashMap<String,String>();
+                body.put("name",name);
+                if (expected.equals("admin")) body.put("profileId",expected);
+                var created = json(adminCall(admin,"POST",path,body,201));
+                String id = created.path("member").path("id").asString();
+                assertThat(members.gatewayKeys(id).getFirst().profileId()).isEqualTo(expected);
+                assertThat(jdbc.queryForObject("SELECT details_json FROM admin_action_log WHERE action='member.create' AND target_id=?",String.class,id))
+                        .contains(expected);
+            }
+        } finally {
+            jdbc.update("UPDATE portal_accounts SET role='member' WHERE id=?", admin.id());
+        }
+    }
+
     @Test void profilesRequireAdminSessionAndAuditEveryMutation() throws Exception {
         Login admin=register(), user=register();
         var original=members.create("Key profiles",60,4);
