@@ -1,6 +1,6 @@
 # vimal-code administrator guide
 
-This guide explains how to operate the deployed platform, investigate requests, interpret usage, manage access and use its MCP integration. It describes implemented behavior as of **25 December 2026**. It contains no credentials. Treat live dashboard timestamps and deployment manifests as the source for current state.
+This guide explains how to operate the deployed platform, investigate requests, interpret usage, manage access and use its MCP integration. It describes implemented behavior as of **28 December 2026**. It contains no credentials. Treat live dashboard timestamps and deployment manifests as the source for current state.
 
 ## Quick start
 
@@ -36,7 +36,7 @@ Keep runtime data and the deployment checkout separate. Restrict maintenance to 
 
 ## Authentication and administrator access
 
-Sign in at the root URL. Administrators can open `/manage`; signed-out users are redirected to login, and ordinary member accounts cannot open the admin console. Every admin API checks access independently of what the browser displays.
+Sign in at the root URL with a username or email and a password. Upper and lower case do not matter in the username or email. Administrators can open `/manage`; signed-out users are redirected to login, and ordinary member accounts cannot open the admin console. Every admin API checks access independently of what the browser displays.
 
 Browser logins use host-only Secure, HttpOnly, SameSite=Strict access and refresh cookies. The access token lasts 15 minutes; the dashboard silently renews it when needed. The refresh login has no server-side idle or absolute timeout. Its browser cookie lasts up to 400 days and is renewed on rotation, so ordinary inactivity or closing and reopening the browser does not sign you out. Sign in once after this upgrade to obtain a refresh cookie; existing legacy logins keep their earlier expiry until then.
 
@@ -44,7 +44,7 @@ Signing out invalidates that browser's entire login family, including its refres
 
 Authenticated mutations also require CSRF verification. The dashboard supplies this automatically. The MCP bridge obtains the CSRF token internally before an action; do not paste cookie or CSRF values into chat or terminal command arguments.
 
-The deployed account policy preserves the sole administrator. The dashboard and MCP provide no role-promotion, password-retrieval, provider-credential-retrieval or self-service password-reset tool. Creating a new portal account always creates a member. The old bootstrap admin bearer credential stops granting access once an administrator account exists.
+The deployed account policy preserves the sole administrator. The dashboard and MCP provide no role-promotion, password-retrieval or provider-credential-retrieval tool. A forgotten member password is reset by an administrator; see **Reset a forgotten password**. Creating a new portal account always creates a member. The old bootstrap admin bearer credential stops granting access once an administrator account exists.
 
 If the dashboard redirects unexpectedly, sign in again and reload it. A 403 usually means the account is not an administrator or a write failed verification; it is not a reason to share the owner's password with a member.
 
@@ -75,7 +75,7 @@ Use the six tabs across the top of the admin console. **Overview**, **Usage**, *
 
 | Settings group | Pages |
 | --- | --- |
-| Access | Access requests, Portal accounts & sessions, Audit log |
+| Access | Access requests, Password resets, Portal accounts & sessions, Audit log, Your account |
 | Keys & policy | Profiles, Members & keys, Managed keys, Virtual keys (including direct API requests) |
 | Routing | Subscription accounts, Routing rules, Model mapping |
 | Paid API | Budget & spend (including recent calls), Model prices, Session summaries |
@@ -91,7 +91,7 @@ On phones, swipe the tab row to reach more pages. Tables stack into cards. Long 
 
 A normal onboarding sequence is:
 
-1. The person registers a portal account and signs in.
+1. The person registers with a username, email and password. This signs them in. The email is not verified.
 2. In **Overview**, they submit **Request access** with a reason.
 3. You find the pending item under **Settings → Access requests**, and verify the username and display name.
 4. Choose **Approve** or **Reject**. Only pending requests can be decided; a conflict means the state changed and should be refreshed.
@@ -101,6 +101,25 @@ A normal onboarding sequence is:
 Typical states are `none`, `pending`, `approved`, `active`, `rejected` and `revoked`. Approved means the member may claim a token; active means a token has been issued. A rejected or revoked member can submit a new request. Approval is not a transfer of the upstream credential.
 
 Do not assume the account ID, access-request ID and member ID are interchangeable. The account identifies the login; the access-request ID identifies its approval workflow; the member ID identifies gateway usage. MCP tools name these arguments separately.
+
+## Reset a forgotten password
+
+vimal-code sends no email. A person who cannot sign in selects **Forgot password?** and enters their username or email. They always see the same answer, whether or not the account exists. If it does, the request appears in **Settings → Password resets**, with a notice on **Overview**. Repeats join one request.
+
+1. **Check who is asking.** Anyone can type someone else's username, and emails are not verified. Contact the person another way, such as a call.
+2. Select **Open account**, then **Set temporary password**. You can also do this without a request, from **Settings → Portal accounts & sessions** or from **Portal login** in a member's panel.
+3. Copy the temporary password and give it to the person privately. It is shown once. If you lose it, set another; the earlier one stops working.
+4. They sign in with it and choose their own password. Until they do, they can open nothing else.
+
+Setting a temporary password immediately ends the person's portal sessions and stops their old password. The temporary password stops working after 24 hours or once they choose a new one. If it expires, set another. Gateway keys are not affected, so running Claude Code keeps working. A login that is disabled must be enabled first.
+
+Select **Dismiss** for a request that is not genuine.
+
+**Emails.** Members add or change their email in the portal under **Account**, using their current password. Accounts without an email keep signing in with their username. You can correct or clear a member's email in their account panel, for example when someone else has used it. Two accounts cannot share an email.
+
+**Changing a known password.** Members use **Account**; administrators use **Settings → Your account**. The current password is required. Every other session of that account ends, including its MCP and script logins.
+
+**Administrators.** No administrator's password or email can be set from the console by anyone else, and the bootstrap credential cannot reset anyone. An administrator who forgets their password needs someone with server access: register a new portal account, then run `deploy/set-owner-admin.sql` with that username. That script makes it the only administrator and keeps every other account as a member.
 
 ## Keys, limits and offboarding
 
@@ -286,13 +305,13 @@ Members open **Connectors**, select services and regions, and copy the commands 
 
 ## Accounts, sessions and action records
 
-Search accounts by username or display name; the directory returns the latest 100 matches. Account role and gateway-access state are separate. A person can be signed in but have no approved key, or possess an active key after being signed out.
+Search accounts by username, email or display name; the directory returns the latest 100 matches. Account role and gateway-access state are separate. A person can be signed in but have no approved key, or possess an active key after being signed out.
 
 Session lists show last-seen time, expiry, active/idle state and a non-secret reference. Sign out one session or all sessions for the chosen account. The user can sign in again. If you revoke the current admin/MCP session, its next operation will require re-login.
 
-The administrative action list records selected changes and key reveals. It does not cover every read, provider call or failed attempt. It includes member creation/revocation, access approval/rejection/revocation, limit changes, session revocations, category overrides and subscription expense creation. New approval/key records carry the verified actor and a diagnostic client label; that label is not authentication evidence. Older operations are not backfilled into a fabricated history.
+The administrative action list records selected changes and key reveals. It does not cover every read, provider call or failed attempt. It includes member creation/revocation, access approval/rejection/revocation, limit changes, member email changes, temporary passwords, dismissed reset requests, session revocations, category overrides and subscription expense creation. New approval/key records carry the verified actor and a diagnostic client label; that label is not authentication evidence. Older operations are not backfilled into a fabricated history.
 
-Useful exact action filters include `member.create`, `member.revoke`, `member.restore`, `key_request.approve`, `key_request.reject`, `key_request.revoke`, `profile.update`, `sessions.revoke`, `sessions.revoke_all`, `classification.override` and `subscription_expense.create`. Record metadata excludes usable keys, cookies and provider credentials.
+Useful exact action filters include `member.create`, `member.revoke`, `member.restore`, `key_request.approve`, `key_request.reject`, `key_request.revoke`, `profile.update`, `account.temporary_password.set`, `account.email.set`, `password_reset.dismiss`, `sessions.revoke`, `sessions.revoke_all`, `classification.override` and `subscription_expense.create`. Record metadata excludes passwords, temporary passwords, usable keys, cookies and provider credentials. Email changes record the old and new email.
 
 ## Operations and latency diagnosis
 
@@ -361,6 +380,7 @@ After three consecutive failed checks the monitor records an alert. It records r
 | --- | --- |
 | Public URL is not found | Verify the current tunnel hostname and exact path. `/manage` is the admin page; model clients use `/gateway` |
 | Redirect to login | Session may be expired/revoked. Sign in at the same origin; do not reuse a cookie across hosts |
+| Member cannot sign in | Check that the login is enabled, then follow **Reset a forgotten password**. Ten attempts a minute are allowed per account, counted across username and email |
 | 403 on admin page/API | Confirm administrator role; for writes, use the dashboard/MCP CSRF flow |
 | Metrics empty | Check time range, filters, request arrival, projection lag and errors; do not seed mock data |
 | Quota stale or unknown | Compare observation time with recent traffic. Refresh cannot force provider data; do not infer zero after reset |

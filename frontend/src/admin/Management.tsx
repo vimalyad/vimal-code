@@ -9,6 +9,7 @@ import type { FormEvent } from 'react';
 import { Confirm, figure, date, Heading, Loading, Notice, Segments, Select, Table, text, useMutation, useResource } from './ui';
 import type { Row } from './ui';
 import { link } from './navigation';
+import { AccountAccess, MemberLogin } from './AccountRecovery';
 import { openRequestScope } from './search';
 
 interface Member { id: string; name: string; keyPrefix: string; rpm: number; concurrency: number; active: boolean; managed: boolean; managedByMe: boolean; loginDisabled: boolean }
@@ -113,6 +114,7 @@ export function Members({ item }: { item: string }) {
         {assignments.control(open, key)}<p className="cu-muted">{figure(key.requests)} requests in 7 days{key.lastUsedAt && ' · last used ' + ago(key.lastUsedAt).toLowerCase()}</p></article>)}
       <div className="cu-bar"><button disabled={!chosen.active || reveal.busy} onClick={() => void showKey(chosen)}>Show key</button>{chosen.managedByMe && <a className="cu-button" href={link('settings/managed-keys', open)}>Manage keys</a>}</div>
       {shown && <div className="cu-secret"><p>{shown.name}’s current key. This view was recorded in the admin action log.</p><code>{shown.key}</code><div className="cu-bar"><button onClick={() => void copy(shown.key, setRevealNote)}>Copy key</button><button onClick={() => setShown(null)}>Hide key</button></div></div>}
+      <MemberLogin memberId={open} />
       <h3>Management</h3><p className="cu-muted">{chosen.managedByMe ? 'You create, rename, rotate and revoke this member’s keys.' : chosen.managed ? 'Another administrator manages this member.' : 'Manage this member under Admin to create, rename and rotate their keys yourself.'}</p>
       {chosen.managedByMe ? <button disabled={manage.busy} onClick={() => void changeOwner(chosen)}>Stop managing</button> : !chosen.managed && (claiming ? <form className="cu-form" onSubmit={event => { event.preventDefault(); void changeOwner(chosen); }}>
         <label className="cu-check"><input autoFocus type="checkbox" checked={disableLogin} onChange={event => setDisableLogin(event.target.checked)} />Disable this member’s portal login</label><div className="cu-bar"><button className="cu-primary" disabled={manage.busy}>Manage under Admin</button><button type="button" disabled={manage.busy} onClick={() => setClaiming(false)}>Cancel</button></div></form>
@@ -152,18 +154,20 @@ function ApprovalCard({ item, refresh }: { item: Approval; refresh: () => void }
 }
 
 /** Everyone who can sign in, with their sessions in a side panel. */
-export function Accounts() {
-  const [search, setSearch] = useState(''), [applied, setApplied] = useState(''), [open, setOpen] = useState<Row | null>(null);
+export function Accounts({ item }: { item: string }) {
+  const [search, setSearch] = useState(''), [applied, setApplied] = useState(''), [open, setOpen] = useState<Row | null>(item ? { id: item } : null);
   // The server searches, so wait for a pause in typing.
   useEffect(() => { const timer = setTimeout(() => setApplied(search.trim()), 300); return () => clearTimeout(timer); }, [search]);
-  const accounts = useResource<Row[]>('/admin/accounts?search=' + encodeURIComponent(applied)), account = accounts.data?.find(row => row.id === open?.id) ?? open;
-  return <><Heading title="Portal accounts & sessions" subtitle="Who can sign in, and where they are signed in."><button onClick={accounts.refresh} disabled={accounts.loading}>Refresh</button></Heading><Notice error>{accounts.error}</Notice>
-    <div className="cu-toolbar"><label className="cu-search-field">Search accounts<input type="search" maxLength={100} value={search} onChange={event => setSearch(event.target.value)} placeholder="Username or display name" /></label></div>
+  const accounts = useResource<Row[]>('/admin/accounts?search=' + encodeURIComponent(applied || item)), account = accounts.data?.find(row => row.id === open?.id) ?? (open?.username ? open : null);
+  function close() { setOpen(null); if (item) location.hash = link('settings/accounts'); }
+  return <><Heading title="Portal accounts & sessions" subtitle="Who can sign in, their email and password help, and where they are signed in."><button onClick={accounts.refresh} disabled={accounts.loading}>Refresh</button></Heading><Notice error>{accounts.error}</Notice>
+    <div className="cu-toolbar"><label className="cu-search-field">Search accounts<input type="search" maxLength={100} value={search} onChange={event => setSearch(event.target.value)} placeholder="Name, username or email" /></label></div>
     {!accounts.data ? accounts.loading && <Loading /> : <div className="rq-list"><Table label="Portal accounts" headings={['Account', 'Gateway access', 'Member key', '']} empty={!accounts.data.length}>{accounts.data.map(row => <tr key={text(row.id)} className={row.id === account?.id ? 'rq-open' : undefined} onClick={event => { if (!(event.target as HTMLElement).closest('button')) setOpen(row); }}>
-      <td><div className="cu-person"><Avatar name={text(row.display_name)} /><div><button className="cu-link rq-name" onClick={() => setOpen(row)} aria-label={'Open ' + text(row.display_name)}>{text(row.display_name)}</button><span className="cu-muted">@{text(row.username)}{row.role === 'admin' && ' · Administrator'}</span></div></div></td>
-      <td>{row.member_active === false ? 'Revoked' : row.access_state ? text(row.access_state) : 'No key request'}{Boolean(row.disabled_at) && <> <StatusLabel status="warn">Login disabled</StatusLabel></>}</td><td><code>{text(row.key_prefix)}</code></td><td><button className="sm" onClick={() => setOpen(row)}>View sessions</button></td></tr>)}</Table></div>}
+      <td><div className="cu-person"><Avatar name={text(row.display_name)} /><div><button className="cu-link rq-name" onClick={() => setOpen(row)} aria-label={'Open ' + text(row.display_name)}>{text(row.display_name)}</button><span className="cu-muted">@{text(row.username)}{row.email ? ' · ' + text(row.email) : ''}{row.role === 'admin' && ' · Administrator'}</span></div></div></td>
+      <td>{row.member_active === false ? 'Revoked' : row.access_state ? text(row.access_state) : 'No key request'}{Boolean(row.disabled_at) && <> <StatusLabel status="warn">Login disabled</StatusLabel></>}</td><td><code>{text(row.key_prefix)}</code></td><td><button className="sm" onClick={() => setOpen(row)}>Manage</button></td></tr>)}</Table></div>}
     <p className="cu-muted">Up to 100 matches.</p>
-    {account && <Drawer key={text(account.id)} label={'Sessions for ' + text(account.username)} title={text(account.display_name)} onClose={() => setOpen(null)} header={<p className="cu-muted">@{text(account.username)} · {text(account.role)}</p>}><Sessions account={account} onChanged={accounts.refresh} /></Drawer>}
+    {item && accounts.data && !applied && !account && open && <Notice error>That account no longer exists. <a href={link('settings/accounts')}>Show all accounts</a></Notice>}
+    {account && <Drawer key={text(account.id)} label={'Account ' + text(account.username)} title={text(account.display_name)} onClose={close} header={<p className="cu-muted">@{text(account.username)} · {text(account.role)}</p>}><AccountAccess account={account} onChanged={accounts.refresh} /><Sessions key={text(account.temporary_password_expires_at)} account={account} onChanged={accounts.refresh} /></Drawer>}
   </>;
 }
 /** What administrators changed, newest first, with names instead of IDs where they are known. */

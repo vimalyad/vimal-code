@@ -154,6 +154,8 @@ names.slice(0, 13).forEach((name, i) => {
 const accounts = names.map((display_name, i) => ({
   id: 'a' + i,
   username: display_name.split(' ')[0].toLowerCase(),
+  email: i % 3 === 2 ? null : display_name.toLowerCase().replace(' ', '.') + '@example.com',
+  temporary_password_expires_at: null,
   display_name,
   role: i ? 'member' : 'admin',
   disabled_at: null,
@@ -180,13 +182,98 @@ function revoke(id) {
   for (const r of approvals) if (r.memberId === id) r.state = 'revoked';
 }
 function session({ account }) {
-  const { id, username, display_name: displayName, role } = account;
-  return { user: { id, username, displayName, role }, csrfToken };
+  const { id, username, display_name: displayName, role, email } = account;
+  return { user: { id, username, displayName, role, email }, csrfToken };
 }
 get('/portal/api/session', session);
-for (const action of ['login', 'register', 'refresh'])
-  post('/portal/api/' + action, (ctx) => ({ ...session(ctx), accessExpiresIn: 900 }), action === 'register' ? 201 : 200);
-post('/portal/api/logout', () => ({ signedOut: true }));
+post('/portal/api/refresh', (ctx) => ({ ...session(ctx), accessExpiresIn: 900 }));
+// Sign-in accepts any known username or email. The password "wrong" fails, and a temporary password asks for a new one.
+const fail = (status) => {
+  throw Object.assign(new Error('Rejected'), { status });
+};
+const temporaryPasswords = new Map();
+const signInAs = (res, id) => res.setHeader('Set-Cookie', 'preview_role=' + id + '; Path=/; HttpOnly; SameSite=Lax');
+const byLogin = (value) => accounts.find((a) => [a.username, a.email].includes(String(value).trim().toLowerCase()));
+post('/portal/api/login', ({ account: current, body, res }) => {
+  const account = body.username === undefined ? current : byLogin(body.username);
+  const temporary = temporaryPasswords.get(account?.id);
+  if (!account || body.password === 'wrong' || (temporary && temporary !== body.password)) fail(401);
+  if (temporary) {
+    signInAs(res, 'reset-' + account.id);
+    return { ...session({ account }), passwordChangeRequired: true };
+  }
+  signInAs(res, account.id);
+  return { ...session({ account }), accessExpiresIn: 900 };
+});
+post(
+  '/portal/api/register',
+  ({ account: current, body, res }) => {
+    if (body.username === undefined) return { ...session({ account: current }), accessExpiresIn: 900 };
+    if (byLogin(body.username) || byLogin(body.email)) fail(409);
+    const account = { id: 'a' + accounts.length, username: body.username.toLowerCase(), email: body.email.toLowerCase(), display_name: body.displayName,
+      role: 'member', disabled_at: null, temporary_password_expires_at: null, created_at: iso(Date.now()), member_id: null };
+    accounts.push(account);
+    sessionsByAccount.set(account.id, []);
+    signInAs(res, account.id);
+    return { ...session({ account }), accessExpiresIn: 900 };
+  },
+  201,
+);
+post('/portal/api/logout', ({ res }) => {
+  signInAs(res, 'signed-out');
+  return { signedOut: true };
+});
+const resets = [];
+function requestReset(account) {
+  const existing = resets.find((r) => r.account_id === account.id);
+  if (existing) Object.assign(existing, { last_requested_at: iso(Date.now()), request_count: existing.request_count + 1 });
+  else resets.push({ id: 'reset-' + account.id, account_id: account.id, requested_at: iso(Date.now()), last_requested_at: iso(Date.now()), request_count: 1 });
+}
+for (const i of [4, 4, 8]) requestReset(accounts[i]);
+const removeReset = (test) => {
+  const i = resets.findIndex(test);
+  if (i >= 0) resets.splice(i, 1);
+};
+post('/portal/api/password/forgot', ({ body }) => {
+  const account = byLogin(body.username);
+  if (account) requestReset(account);
+  return { received: true };
+}, 202);
+post('/portal/api/password/complete', ({ account, body, res }) => {
+  if (temporaryPasswords.get(account.id) === body.newPassword) fail(400);
+  temporaryPasswords.delete(account.id);
+  account.temporary_password_expires_at = null;
+  signInAs(res, account.id);
+  return session({ account });
+});
+const confirmPassword = (body) => body.currentPassword === 'wrong' && fail(422);
+post('/portal/api/account/password', ({ body }) => void confirmPassword(body));
+function changeEmail(account, value) {
+  const email = value?.trim().toLowerCase() || null;
+  if (email && accounts.some((a) => a !== account && a.email === email)) fail(409);
+  account.email = email;
+}
+post('/portal/api/account/email', ({ account, body }) => {
+  confirmPassword(body);
+  changeEmail(account, body.email);
+  return session({ account }).user;
+});
+get('/admin/password-resets', () => resets.map((r) => {
+  const { username, display_name, email, role, disabled_at } = find(accounts, r.account_id);
+  return { ...r, username, display_name, email, role, disabled_at };
+}));
+post('/admin/password-resets/:resetId/dismiss', ({ resetId }) => removeReset((r) => r.id === resetId));
+put('/admin/accounts/:accountId/email', ({ accountId, body }) => changeEmail(find(accounts, accountId), body.email));
+post('/admin/accounts/:accountId/temporary-password', ({ accountId }) => {
+  const account = find(accounts, accountId), expiresAt = iso(Date.now() + day);
+  if (account.role === 'admin' || account.disabled_at) fail(409);
+  const temporaryPassword = 'demo2-' + randomUUID().slice(0, 5) + '-' + randomUUID().slice(0, 5) + '-pre5w';
+  temporaryPasswords.set(accountId, temporaryPassword);
+  account.temporary_password_expires_at = expiresAt;
+  removeReset((r) => r.account_id === accountId);
+  sessionsByAccount.set(accountId, []);
+  return { temporaryPassword, expiresAt };
+});
 get('/admin/members', () => members);
 post('/admin/members', ({ body }) => addMember(body), 201);
 get('/admin/members/:memberId/key', ({ memberId }) => ({ key: secret(keys.get(memberId)[0]) }));
@@ -228,7 +315,7 @@ post('/admin/key-requests/:approvalId/revoke', ({ approvalId }) => {
 });
 get('/admin/accounts', ({ q }) =>
   accounts
-    .filter((a) => (a.username + ' ' + a.display_name).toLowerCase().includes((q.search || '').toLowerCase()))
+    .filter((a) => [a.id, a.member_id].includes(q.search) || (a.username + ' ' + a.display_name + ' ' + (a.email ?? '')).toLowerCase().includes((q.search || '').toLowerCase()))
     .map((a) => {
       const m = members.find((m) => m.id === a.member_id);
       return {
@@ -1448,7 +1535,7 @@ export const server = createServer(async (req, res) => {
   try {
     const { pathname: path, searchParams } = new URL(req.url, 'http://127.0.0.1');
     const { method } = req;
-    if (method === 'GET' && ['/__as/admin', '/__as/member'].includes(path)) {
+    if (method === 'GET' && ['/__as/admin', '/__as/member', '/__as/signed-out'].includes(path)) {
       const role = path.split('/').at(-1);
       res.writeHead(302, {
         'Set-Cookie': 'preview_role=' + role + '; Path=/; HttpOnly; SameSite=Lax',
@@ -1462,9 +1549,15 @@ export const server = createServer(async (req, res) => {
       console.log('UNMOCKED ' + method + ' ' + path);
       return json(res, 501, { error: 'Unmocked endpoint' });
     }
-    if (method !== 'GET' && req.headers['x-csrf-token'] !== csrfToken)
+    const as = /(?:^|;\s*)preview_role=([\w-]+)/.exec(req.headers.cookie || '')?.[1] ?? 'admin';
+    const open = ['login', 'register', 'password/forgot'].some((name) => path === '/portal/api/' + name);
+    const resetting = as.startsWith('reset-');
+    // As on the real server, a temporary password opens nothing except choosing a new one.
+    if (!open && (as === 'signed-out' || resetting !== (path === '/portal/api/password/complete')))
+      return json(res, 401, { error: 'Sign in required' });
+    if (method !== 'GET' && !open && req.headers['x-csrf-token'] !== csrfToken)
       return json(res, 403, { error: 'Invalid CSRF token' });
-    const account = accounts[/(?:^|;\s*)preview_role=member(?:;|$)/.test(req.headers.cookie || '') ? 1 : 0];
+    const account = accounts.find((a) => a.id === as.replace('reset-', '')) ?? accounts[as === 'member' ? 1 : 0];
     const params = Object.fromEntries(
       Object.entries(match.pattern.exec(path).groups || {}).map(([k, v]) => [k, decodeURIComponent(v)]),
     );
@@ -1514,5 +1607,6 @@ if (import.meta.main ?? (process.argv[1] && (await realpath(process.argv[1])) ==
     const url = 'http://127.0.0.1:' + server.address().port;
     console.log('Admin  ' + url + '/__as/admin');
     console.log('Member ' + url + '/__as/member');
+    console.log('Signed out ' + url + '/__as/signed-out');
   });
 }

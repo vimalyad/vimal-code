@@ -1,5 +1,6 @@
 package dev.subscriptionmeter.portal;
 
+import dev.subscriptionmeter.web.AccountRecoveryController;
 import java.util.Map;
 import org.springframework.http.*;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -7,7 +8,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 
 /** Do not echo or log rejected credential fields in validation errors. */
-@RestControllerAdvice(assignableTypes={PortalController.class,ApprovalController.class})
+@RestControllerAdvice(assignableTypes={PortalController.class,ApprovalController.class,AccountRecoveryController.class})
 public class PortalErrorHandler {
     @ExceptionHandler({MethodArgumentNotValidException.class,HttpMessageNotReadableException.class})
     @ResponseStatus(HttpStatus.BAD_REQUEST)

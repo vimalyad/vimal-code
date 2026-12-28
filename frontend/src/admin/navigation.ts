@@ -10,8 +10,10 @@ export const groups = [
     'Access',
     [
       ['settings/access-requests', 'Access requests'],
+      ['settings/password-resets', 'Password resets'],
       ['settings/accounts', 'Portal accounts & sessions'],
       ['settings/audit-log', 'Audit log'],
+      ['settings/my-account', 'Your account'],
     ],
   ],
   [
@@ -91,7 +93,7 @@ const aliases = new Map<string, Page>(
     guide: 'settings/guide',
   } as const),
 );
-const itemPages: readonly Page[] = ['keys', 'settings/profiles', 'settings/members', 'settings/managed-keys', 'settings/subscription-accounts'];
+const itemPages: readonly Page[] = ['keys', 'settings/profiles', 'settings/members', 'settings/accounts', 'settings/managed-keys', 'settings/subscription-accounts'];
 /** `#/<page>/<item>` opens one profile, member or account on its page. */
 export function resolveRoute(hash: string): { page: Page; item: string } {
   const id = hash.replace(/^#(?:view\/|\/)?/, '');

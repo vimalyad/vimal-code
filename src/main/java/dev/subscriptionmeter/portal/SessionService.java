@@ -27,6 +27,22 @@ public class SessionService {
         sessions.add(PortalTokens.hash(raw),accountId,now,now.plusSeconds(43200));
         return raw;
     }
+    /** Creates a session only while the password that was just checked is still the current one. */
+    @Transactional
+    public String createLegacy(Account verified,String previous,String previousRefresh) {
+        accounts.lockUnchanged(verified);
+        return createLegacy(verified.id(),previous,previousRefresh);
+    }
+    @Transactional
+    public Tokens createPersistent(Account verified,String previous,String previousRefresh) {
+        accounts.lockUnchanged(verified);
+        return createPersistent(verified.id(),previous,previousRefresh);
+    }
+    @Transactional
+    public void endOthers(String accountId,String raw) {
+        String hash=PortalTokens.hash(raw);
+        refresh.deleteOthers(accountId,refresh.familyForAccess(hash).orElse(hash));
+    }
     public String authenticate(String raw) {
         if(raw==null || raw.length()>100) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         Instant now=Instant.now();

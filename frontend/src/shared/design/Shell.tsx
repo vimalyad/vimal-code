@@ -89,12 +89,15 @@ export function Header({
   busy,
   logout,
   destinations,
+  settings,
   children,
 }: {
   username?: string;
   busy: boolean;
   logout: () => void;
   destinations?: readonly Destination[];
+  /** Page where the signed-in person changes their own email and password. */
+  settings?: string;
   children?: ReactNode;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
@@ -146,6 +149,16 @@ export function Header({
                 <summary aria-label={'Account @' + username}>{username.slice(0, 2).toUpperCase()}</summary>
                 <div className="popup">
                   <strong>@{username}</strong>
+                  {settings && (
+                    <a
+                      href={settings}
+                      onClick={() => {
+                        if (menu.current) menu.current.open = false;
+                      }}
+                    >
+                      Email and password
+                    </a>
+                  )}
                   <button disabled={busy} onClick={logout}>
                     Sign out
                   </button>

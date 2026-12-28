@@ -54,7 +54,7 @@ class PortalFlowTest {
     Login register() throws Exception {
         String username="u"+UUID.randomUUID().toString().replace("-","").substring(0,12);
         var result=mvc.perform(post("/portal/api/register").contentType("application/json").header("X-Portal-Request","1")
-                .content(JSON.writeValueAsString(Map.of("username",username,"displayName","Portal Tester","password","a strong test password")))).andReturn();
+                .content(JSON.writeValueAsString(Map.of("username",username,"email",username+"@example.test","displayName","Portal Tester","password","a strong test password")))).andReturn();
         assertThat(result.getResponse().getStatus()).isEqualTo(201);
         assertThat(result.getResponse().getHeader("Set-Cookie")).contains("HttpOnly","Secure","SameSite=Strict","Path=/");
         var body=json(result);
@@ -253,7 +253,7 @@ class PortalFlowTest {
         Login user=register();
         assertThatThrownBy(()->accounts.login(user.username(),"wrong password")).hasMessageContaining("401");
         assertThat(accounts.login(user.username().toUpperCase(Locale.ROOT),"a strong test password").id()).isEqualTo(user.id());
-        assertThatThrownBy(()->accounts.register(user.username(),"Duplicate","a strong test password")).hasMessageContaining("409");
+        assertThatThrownBy(()->accounts.register(user.username(),"duplicate@example.test","Duplicate","a strong test password")).hasMessageContaining("409");
         String raw=sessions.create(user.id(),user.cookie().getValue());
         assertThatThrownBy(()->sessions.authenticate(user.cookie().getValue())).hasMessageContaining("401");
         assertThat(sessions.authenticate(raw)).isEqualTo(user.id());

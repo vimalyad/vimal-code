@@ -12,13 +12,14 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 @Order(10)
 public class PortalAuthFilter extends OncePerRequestFilter {
-    public static final String COOKIE="meter_session", REFRESH="meter_refresh", ACCOUNT="portal.account";
+    public static final String COOKIE="meter_session", REFRESH="meter_refresh", TICKET="meter_password_ticket", ACCOUNT="portal.account";
     private final SessionService sessions;
     public PortalAuthFilter(SessionService sessions) { this.sessions=sessions; }
     public static String cookie(HttpServletRequest req) {
         return cookie(req,COOKIE);
     }
     public static String refreshCookie(HttpServletRequest req){return cookie(req,REFRESH);}
+    public static String ticketCookie(HttpServletRequest req){return cookie(req,TICKET);}
     private static String cookie(HttpServletRequest req,String name) {
         if(req.getCookies()==null) return null;
         return Arrays.stream(req.getCookies()).filter(c->c.getName().equals(name)).map(Cookie::getValue).findFirst().orElse(null);
@@ -32,7 +33,9 @@ public class PortalAuthFilter extends OncePerRequestFilter {
         // Custom headers require CORS preflight; no cross-origin access is enabled.
         if(write && (!"1".equals(req.getHeader("X-Portal-Request")) ||
                 "cross-site".equals(req.getHeader("Sec-Fetch-Site")))) { reject(res,403); return; }
-        boolean publicAuth=Set.of("/portal/api/register","/portal/api/login","/portal/api/refresh").contains(path);
+        // Completing a reset checks its own ticket and CSRF token. A ticket is never a session, so all other paths reject it.
+        boolean publicAuth=Set.of("/portal/api/register","/portal/api/login","/portal/api/refresh",
+                "/portal/api/password/forgot","/portal/api/password/complete").contains(path);
         if(!publicAuth) {
             String raw=cookie(req);
             try { req.setAttribute(ACCOUNT,sessions.authenticate(raw)); }

@@ -1,5 +1,5 @@
-export interface User { id: string; username: string; displayName: string; role: 'admin' | 'member' }
-export interface Session { user: User; csrfToken: string; accessExpiresIn?: number }
+export interface User { id: string; username: string; displayName: string; role: 'admin' | 'member'; email?: string | null }
+export interface Session { user: User; csrfToken: string; accessExpiresIn?: number; passwordChangeRequired?: boolean }
 let csrf = '', generation = 0;
 let refreshing: Promise<void> | null = null;
 let loggingOut = false;
@@ -18,6 +18,21 @@ const messages: Record<number, string> = {
   413: 'The request is too large.',
   429: 'Too many requests. Wait a minute before trying again.',
 };
+// Paths whose status codes have a more useful meaning than the general message.
+const specific: Record<string, string> = {
+  '401 /portal/api/login': 'Those sign-in details don’t match. Check your username or email and your password. A temporary password stops working after 24 hours.',
+  '400 /portal/api/register': 'Check your username, email and password, then try again.',
+  '409 /portal/api/register': 'That username or email is unavailable. Choose another.',
+  '400 /portal/api/password/complete': 'Choose a password with at least 12 characters that isn’t your temporary one.',
+  '401 /portal/api/password/complete': 'Your temporary password expired or was replaced. Go back and sign in again, or ask your administrator for a new one.',
+  '400 /portal/api/account/password': 'Choose a password with at least 12 characters that isn’t your current one.',
+  '422 /portal/api/account/password': 'Your current password is incorrect.',
+  '400 /portal/api/account/email': 'Enter a complete email address.',
+  '409 /portal/api/account/email': 'That email is already used by another account.',
+  '422 /portal/api/account/email': 'Your current password is incorrect.',
+  '400 /admin/accounts/*/email': 'Enter a complete email address.',
+  '409 /admin/accounts/*/email': 'That email is already used by another account.',
+};
 function send(path: string, options: RequestInit = {}) {
   const headers = new Headers(options.headers);
   headers.set('X-Portal-Request', '1'); headers.set('X-Portal-Persistent', '1');
@@ -26,8 +41,8 @@ function send(path: string, options: RequestInit = {}) {
   return fetch(path, { ...options, headers, credentials: 'same-origin', cache: 'no-store' });
 }
 function failure(response: Response, path: string) {
-  return new ApiError(response.status, path === '/portal/api/register' && response.status === 409
-    ? 'That username is unavailable. Choose another.' : messages[response.status] ?? `Request failed (${response.status}). Try again.`);
+  const key = response.status + ' ' + path.replace(/^(\/admin\/accounts\/)[^/]+(\/email)$/, '$1*$2');
+  return new ApiError(response.status, specific[key] ?? messages[response.status] ?? `Request failed (${response.status}). Try again.`);
 }
 async function renew() {
   if (refreshing) return refreshing;
@@ -56,7 +71,7 @@ async function renew() {
 /** Opaque access and refresh tokens stay in HttpOnly cookies. Only CSRF is readable by JavaScript. */
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\') || /[\u0000-\u0020\u007f]/.test(path)) throw new Error('A same-origin API path is required.');
-  const auth = ['/portal/api/login', '/portal/api/register', '/portal/api/refresh'].includes(path);
+  const auth = ['/portal/api/login', '/portal/api/register', '/portal/api/refresh', '/portal/api/password/forgot', '/portal/api/password/complete'].includes(path);
   const logout = path === '/portal/api/logout';
   if ((auth || logout) && refreshing) await refreshing.catch(() => {});
   if (logout) loggingOut = true;

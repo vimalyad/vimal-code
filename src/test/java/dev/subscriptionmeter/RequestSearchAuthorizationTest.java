@@ -32,8 +32,8 @@ class RequestSearchAuthorizationTest {
     @Autowired AccountService accounts; @Autowired SessionService sessions; @Autowired JdbcTemplate jdbc;
     @Autowired MemberService members;
     @Test void searchDetailAndExportRequireCurrentAdminAuthority() throws Exception {
-        var owner=accounts.register("owner"+UUID.randomUUID().toString().substring(0,8),"Owner","a strong test password");
-        var member=accounts.register("member"+UUID.randomUUID().toString().substring(0,8),"Member","a strong test password");
+        var owner=accounts.register("owner"+UUID.randomUUID().toString().substring(0,8),UUID.randomUUID()+"@example.test","Owner","a strong test password");
+        var member=accounts.register("member"+UUID.randomUUID().toString().substring(0,8),UUID.randomUUID()+"@example.test","Member","a strong test password");
         var ownerCookie=new Cookie("meter_session",sessions.create(owner.id(),null));
         var memberCookie=new Cookie("meter_session",sessions.create(member.id(),null));
         jdbc.update("UPDATE portal_accounts SET role='admin' WHERE id=?",owner.id());
@@ -49,8 +49,8 @@ class RequestSearchAuthorizationTest {
         }finally{jdbc.update("UPDATE portal_accounts SET role='member' WHERE id=?",owner.id());}
     }
     @Test void adminSessionRevocationAndLimitEditsRequireCsrfAndNeverReturnCredentials() throws Exception {
-        var owner=accounts.register("owner"+UUID.randomUUID().toString().substring(0,8),"Owner","a strong test password");
-        var user=accounts.register("target"+UUID.randomUUID().toString().substring(0,8),"Target","a strong test password");
+        var owner=accounts.register("owner"+UUID.randomUUID().toString().substring(0,8),UUID.randomUUID()+"@example.test","Owner","a strong test password");
+        var user=accounts.register("target"+UUID.randomUUID().toString().substring(0,8),UUID.randomUUID()+"@example.test","Target","a strong test password");
         String ownerToken=sessions.create(owner.id(),null),userToken=sessions.create(user.id(),null);
         String userHash=jdbc.queryForObject("SELECT token_hash FROM portal_sessions WHERE account_id=?",String.class,user.id());
         var cookie=new Cookie("meter_session",ownerToken);jdbc.update("UPDATE portal_accounts SET role='admin' WHERE id=?",owner.id());

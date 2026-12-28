@@ -19,12 +19,12 @@ public class JdbcAdminOperations implements AdminOperations {
     public List<Map<String,Object>> accounts(String search){
         String pattern="%"+search.toLowerCase(Locale.ROOT).replace("!","!!").replace("%","!%").replace("_","!_")+"%";
         return jdbc.queryForList("""
-            SELECT a.id,a.username,a.display_name,a.role,a.disabled_at,a.created_at,k.state AS access_state,k.member_id,
+            SELECT a.id,a.username,a.email,a.display_name,a.role,a.temporary_password_expires_at,a.disabled_at,a.created_at,k.state AS access_state,k.member_id,
             m.active AS member_active,m.key_prefix
             FROM portal_accounts a LEFT JOIN portal_key_requests k ON k.account_id=a.id LEFT JOIN members m ON m.id=k.member_id
-            WHERE LOWER(a.username) LIKE ? ESCAPE '!' OR LOWER(a.display_name) LIKE ? ESCAPE '!'
-            ORDER BY a.created_at DESC,a.id DESC LIMIT 100
-            """,pattern,pattern);
+            WHERE LOWER(a.username) LIKE ? ESCAPE '!' OR LOWER(a.display_name) LIKE ? ESCAPE '!' OR a.email LIKE ? ESCAPE '!'
+            OR k.member_id=? OR a.id=? ORDER BY a.created_at DESC,a.id DESC LIMIT 100
+            """,pattern,pattern,pattern,search,search);
     }
     private void accountExists(String accountId,boolean lock){
         if(jdbc.queryForList("SELECT id FROM portal_accounts WHERE id=?"+(lock?" FOR UPDATE":""),String.class,accountId).isEmpty())
