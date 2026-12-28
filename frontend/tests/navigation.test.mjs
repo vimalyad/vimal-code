@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { destinations, link, resolvePage, resolveRoute } from '../src/admin/navigation.ts';
+import { destinations, findSettings, groups, link, resolvePage, resolveRoute } from '../src/admin/navigation.ts';
 
 test('old bookmarks and bare hashes lead to reachable canonical destinations', () => {
   const old = {
@@ -44,4 +44,13 @@ test('configuration links open one item and survive odd ids', () => {
   assert.deepEqual(resolveRoute('#/settings/members'), { page: 'settings/members', item: '' });
   assert.deepEqual(resolveRoute('#/settings/profiles/%'), { page: 'settings/profiles', item: '' });
   assert.deepEqual(resolveRoute('#/settings/health/x'), { page: 'overview', item: '' });
+});
+
+test('Settings search preserves groups and matches useful task keywords', () => {
+  assert.deepEqual(findSettings('  ').map(([name]) => name), groups.map(([name]) => name));
+  const ids = query => findSettings(query).flatMap(([, links]) => links.map(([id]) => id));
+  assert.deepEqual(ids('forgot password'), ['settings/password-resets']);
+  assert.deepEqual(ids('openai  direct'), ['settings/virtual-keys']);
+  assert.deepEqual(ids('restore drive'), ['settings/backups']);
+  assert.deepEqual(ids('does not exist'), []);
 });

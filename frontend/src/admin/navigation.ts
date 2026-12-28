@@ -58,6 +58,33 @@ export const groups = [
   ],
   ['Help', [['settings/guide', 'Admin guide & MCP']]],
 ] as const;
+const settingsKeywords: Partial<Record<(typeof groups)[number][1][number][0], string>> = {
+  'settings/accounts': 'users login email temporary password',
+  'settings/password-resets': 'forgot recovery temporary password',
+  'settings/my-account': 'change password email login',
+  'settings/virtual-keys': 'direct openai models provision',
+  'settings/members': 'gateway keys access profile',
+  'settings/managed-keys': 'gateway tokens',
+  'settings/subscription-accounts': 'claude codex oauth',
+  'settings/model-mapping': 'opus sonnet haiku',
+  'settings/budget': 'billing cost cap limits',
+  'settings/model-prices': 'pricing rates tokens',
+  'settings/session-summaries': 'recap summarization',
+  'settings/backups': 'restore storage drive',
+  'settings/health': 'status uptime',
+};
+
+export function findSettings(query: string) {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return groups.flatMap(([group, links]) => {
+    const matches = links.filter(([id, label]) => {
+      const text = `${group} ${label} ${settingsKeywords[id] ?? ''}`.toLowerCase();
+      return terms.every(term => text.includes(term));
+    });
+    return matches.length ? [[group, matches] as const] : [];
+  });
+}
+
 export const tabs = [
   ['overview', 'Overview'],
   ['requests', 'Requests'],

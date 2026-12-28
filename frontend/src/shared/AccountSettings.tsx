@@ -1,6 +1,15 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { api, type User } from './api';
 
+/** Non-blocking reminder for existing accounts that have not added an email. */
+export function EmailReminder({ user, href }: { user: User; href: string }) {
+  if (user.email?.trim()) return null;
+  return <section className="email-reminder" aria-label="Add an email to your account">
+    <div><strong>Add an email to your account</strong><p>You’ll be able to sign in with your email instead of remembering your username.</p></div>
+    <a href={href}>Add email</a>
+  </section>;
+}
+
 /** Repeats are checked here because the server only ever receives one copy. */
 export function chosenPassword(data: FormData) {
   const next = String(data.get('newPassword'));
