@@ -15,11 +15,22 @@ export function priceDraft(saved?: PriceRates): PriceDraft {
 export const clearsLongRates = (draft: PriceDraft, saved?: PriceRates) => saved?.longContextTokens != null && longFields.every(field => !draft[field].trim());
 
 const isRate = (value: string) => value.trim() !== '' && Number(value) >= 0 && Number(value) <= 1000;
-export function priceProblems(draft: PriceDraft, priced: string[], saved?: PriceRates, clearConfirmed = false) {
+/** Only suggest a cached rate on creation, and stop once the admin has edited that field. */
+export function updatePriceDraft(draft: PriceDraft, name: keyof PriceDraft, value: string, suggestCachedRate: boolean): PriceDraft {
+  const next = { ...draft, [name]: value };
+  if (name === 'inputUsdPerMTok' && suggestCachedRate) {
+    // The broker accepts up to six decimal places. Format first to avoid floating-point artifacts.
+    next.cachedInputUsdPerMTok = isRate(value) ? String(Number((Number(value) * 0.1).toFixed(6))) : '';
+  }
+  return next;
+}
+
+export function priceProblems(draft: PriceDraft, priced: string[], saved?: PriceRates, { clearConfirmed = false, cachedConfirmed = false } = {}) {
   const problems: string[] = [], model = draft.model.trim(), long = longFields.some(field => draft[field].trim());
   if (!/^[A-Za-z0-9._:-]{1,100}$/.test(model)) problems.push('Enter the model name exactly as OpenAI writes it.');
   else if (!saved && priced.includes(model)) problems.push(`${model} already has a price. Close this and edit it instead.`);
   if (!normal.every(field => isRate(draft[field]))) problems.push('Enter the input, cached input and output rates, each from $0 to $1,000.');
+  if (!saved && !cachedConfirmed) problems.push('Verify and confirm the published cached-input rate before saving.');
   if (long) {
     const tokens = Number(draft.longContextTokens);
     if (!Number.isInteger(tokens) || tokens < 1 || tokens > 10_000_000) problems.push('Enter how many input tokens make a request large, or leave all large-request fields empty.');
