@@ -45,8 +45,8 @@ public class KafkaAuditConfiguration {
         Properties p=new Properties();
         p.put("bootstrap.servers",servers);p.put("acks","all");p.put("enable.idempotence",true);
         p.put("max.in.flight.requests.per.connection",5);p.put("delivery.timeout.ms",12000);
-        p.put("request.timeout.ms",5000);p.put("max.block.ms",3000);p.put("linger.ms",5);
+        p.put("request.timeout.ms",5000);p.put("max.block.ms",3000);p.put("linger.ms",0);
         p.put("buffer.memory",33554432L);p.put("max.request.size",524288);p.put("compression.type","lz4");
-        return new KafkaAuditPublisher(new KafkaProducer<>(p,new StringSerializer(),new ByteArraySerializer()),topic,metrics,partitions,guard::ready,guard::reserve);
+        return new KafkaAuditPublisher(new KafkaProducer<>(p,new StringSerializer(),new ByteArraySerializer()),topic,metrics,partitions,guard);
     }
 }

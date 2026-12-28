@@ -5,9 +5,11 @@ import org.apache.kafka.common.*;
 import org.apache.kafka.common.config.ConfigResource;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.BooleanSupplier;
+import java.time.Duration;
 
 /** Fail-closed cached probes plus a bounded write reservation between disk probes. */
-public final class KafkaAuditSafetyGuard implements AutoCloseable {
+public final class KafkaAuditSafetyGuard implements AuditGate, AutoCloseable {
     /** Reason names are monitoring labels: append new ones, never rename. */
     public enum Reason { WARMING_UP,READY,TOPIC_PARTITIONS,RETENTION_POLICY,CONSUMER_WATERMARK,BACKLOG_LIMIT,DISK_HEADROOM,LOG_BUDGET,DEPENDENCY_UNAVAILABLE,WORKER_STALLED }
     /** Defaults: a burst may queue this many records; a worker that commits nothing for this long while records wait is stuck. */
@@ -36,12 +38,14 @@ public final class KafkaAuditSafetyGuard implements AutoCloseable {
     }
     private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(KafkaAuditSafetyGuard.class);
     private static final long BURST_BYTES=64L*1024*1024,MIN_FREE=2L*1024*1024*1024,MAX_LOG=4096L*1024*1024; // admission stops at MAX_LOG-4*BURST_BYTES (3.75 GiB); bursts outran a 768 MiB budget
+    private static final long WAIT_STEP_MILLIS=50;
     private final Admin admin;
     private final String topic,group;
     private final int partitions;
     private final ScheduledExecutorService probes=Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon(true).factory());
     private long checkedAt,reserved, measuredAt, logBytes=-1;
-    private boolean safe;
+    private boolean safe,outage;
+    private long outageAt;
     private final BacklogWatch backlogWatch;
     private volatile Reason reason=Reason.WARMING_UP;
     private volatile long backlog=-1;
@@ -49,17 +53,65 @@ public final class KafkaAuditSafetyGuard implements AutoCloseable {
         this(admin,topic,group,partitions,DEFAULT_MAX_BACKLOG,DEFAULT_STALL_SECONDS);
     }
     public KafkaAuditSafetyGuard(Admin admin,String topic,String group,int partitions,long maxBacklog,long stallSeconds){
-        this.admin=admin;this.topic=topic;this.group=group;this.partitions=partitions;this.backlogWatch=new BacklogWatch(maxBacklog,stallSeconds);
+        this(admin,topic,group,partitions,new BacklogWatch(maxBacklog,stallSeconds));
         probes.scheduleWithFixedDelay(this::probe,0,250,TimeUnit.MILLISECONDS);
     }
+    private KafkaAuditSafetyGuard(Admin admin,String topic,String group,int partitions,BacklogWatch watch){
+        this.admin=admin;this.topic=topic;this.group=group;this.partitions=partitions;this.backlogWatch=watch;
+    }
+    /** For tests: results come from passed() and failed(), not a broker. */
+    static KafkaAuditSafetyGuard withoutProbes(){return new KafkaAuditSafetyGuard(null,"","",1,new BacklogWatch(1,1));}
     public synchronized boolean ready(){return safe&&System.nanoTime()-checkedAt<TimeUnit.SECONDS.toNanos(2);}
+    /**
+     * Waits for a fresh probe, for at most `patience`. A pause of this process (garbage collection, a busy host) leaves the
+     * last probe out of date while the broker is healthy; the next one normally completes within a second. Never accepts
+     * old data. Only a stale or failed probe is worth waiting for: a measured problem (disk, backlog, retention, stalled
+     * worker) refuses at once. The wait is counted from when the outage began, so a real outage costs callers one wait
+     * between them, not one each.
+     */
+    public boolean awaitReady(Duration patience){return await(this::ready,patience);}
+    /** Like {@link #reserve(long)}, waiting for a fresh probe as {@link #awaitReady(Duration)} does. */
+    public boolean awaitReserve(long bytes,Duration patience){
+        if(bytes<0||bytes>BURST_BYTES)return false;
+        return await(()->reserve(bytes),patience);
+    }
+    private boolean await(BooleanSupplier attempt,Duration patience){
+        if(attempt.getAsBoolean())return true;
+        long limit=waitUntil(patience);
+        try{
+            while(waitable()&&limit-System.nanoTime()>0){
+                long slept=System.nanoTime();
+                Thread.sleep(WAIT_STEP_MILLIS); // outside the monitor, so probes and other callers proceed
+                long frozen=System.nanoTime()-slept-TimeUnit.MILLISECONDS.toNanos(WAIT_STEP_MILLIS);
+                if(frozen>TimeUnit.MILLISECONDS.toNanos(500))limit+=frozen; // probes stood still too; do not count it
+                if(attempt.getAsBoolean())return true;
+            }
+        }catch(InterruptedException e){Thread.currentThread().interrupt();}
+        return false;
+    }
+    private synchronized boolean waitable(){return safe||reason==Reason.DEPENDENCY_UNAVAILABLE;}
+    /** The end of the wait shared by everyone refused since the last good probe. */
+    private synchronized long waitUntil(Duration patience){
+        long now=System.nanoTime();
+        if(!outage){outage=true;outageAt=now;LOG.warn("Audit admission waiting: {}",describe());}
+        return outageAt+patience.toNanos();
+    }
+    /** For logs: why the guard refuses, and how old its last good probe is. */
+    public synchronized String describe(){
+        return "reason="+reason+", lastGoodCheckMs="+(checkedAt==0?"none":(System.nanoTime()-checkedAt)/1_000_000)+", reservedBytes="+reserved;
+    }
     public Reason reason(){return reason;}
     /** Records published but not yet committed by the worker at the last probe; -1 before the first. */
     public long backlog(){return backlog;}
     public synchronized long logBytes(){return System.nanoTime()-measuredAt<TimeUnit.SECONDS.toNanos(2)?logBytes:-1;}
     private static void require(boolean condition,Reason reason){if(!condition)throw new GuardFailure(reason);}
     private static final class GuardFailure extends RuntimeException {final Reason reason;GuardFailure(Reason reason){this.reason=reason;}}
-    private synchronized void failed(Reason next){safe=false;if(reason!=next)LOG.warn("Audit admission unavailable: {}",next);reason=next;}
+    /** Records a good probe; `age` is only for tests of an old one. */
+    synchronized void passed(Duration age){
+        if(outage)LOG.info("Audit admission resumed {} ms after the first refusal",(System.nanoTime()-outageAt)/1_000_000);
+        safe=true;reason=Reason.READY;checkedAt=System.nanoTime()-age.toNanos();reserved=0;outage=false;
+    }
+    synchronized void failed(Reason next){safe=false;if(reason!=next)LOG.warn("Audit admission unavailable: {}",next);reason=next;}
     public synchronized boolean reserve(long bytes){
         if(!ready()||bytes<0||bytes>BURST_BYTES-reserved)return false;
         reserved+=bytes;return true;
@@ -98,7 +150,7 @@ public final class KafkaAuditSafetyGuard implements AutoCloseable {
             synchronized(this){logBytes=bytes;measuredAt=System.nanoTime();}
             // Headroom for two gateway colors and requests already in an acknowledgement window.
             require(bytes<=MAX_LOG-4*BURST_BYTES,Reason.LOG_BUDGET);
-            synchronized(this){safe=true;reason=Reason.READY;checkedAt=System.nanoTime();reserved=0;}
+            passed(Duration.ZERO);
         }catch(InterruptedException e){Thread.currentThread().interrupt();failed(Reason.DEPENDENCY_UNAVAILABLE);}
         catch(GuardFailure e){failed(e.reason);}
         catch(Exception e){failed(Reason.DEPENDENCY_UNAVAILABLE);}

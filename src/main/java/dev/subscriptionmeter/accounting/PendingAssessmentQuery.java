@@ -28,7 +28,7 @@ public final class PendingAssessmentQuery {
     static final int LIMIT=25;
 
     private final JdbcTemplate jdbc;
-    private final String latest;
+    private final boolean postgres;
     private final Clock clock;
     private final Duration recent;
     private final int span;
@@ -42,38 +42,53 @@ public final class PendingAssessmentQuery {
         if(span<1||recent.isNegative())throw new IllegalArgumentException("Invalid accounting sweep bounds");
         this.jdbc=jdbc;this.clock=clock;this.recent=recent;this.span=span;
         String database=jdbc.execute((ConnectionCallback<String>) c->c.getMetaData().getDatabaseProductName());
-        latest=switch(database){
-            case "PostgreSQL" -> """
-                LEFT JOIN LATERAL (SELECT request_id,started_at,capture_state,event_count
-                    FROM request_details latest WHERE latest.request_id=r.id
-                    ORDER BY started_at DESC LIMIT 1) d ON TRUE
-                """;
+        postgres=switch(database){
+            case "PostgreSQL" -> true;
             // H2 is the in-memory test/development backend and has no lateral join support.
-            case "H2" -> """
-                LEFT JOIN request_details d ON d.request_id=r.id AND d.started_at=(
-                    SELECT MAX(latest.started_at) FROM request_details latest WHERE latest.request_id=r.id)
-                """;
+            case "H2" -> false;
             default -> throw new IllegalArgumentException("Unsupported accounting database");
         };
+    }
+
+    /**
+     * The newest detail row of each request. A detail row carries its request's started_at, so on PostgreSQL the search is
+     * limited to the times being checked; without that every request probes every chunk of history. The ends stay open for
+     * the first and last slice. Adds its arguments to `args`.
+     */
+    private String latest(Timestamp from,Timestamp to,List<Object> args) {
+        if(!postgres)return """
+            LEFT JOIN request_details d ON d.request_id=r.id AND d.started_at=(
+                SELECT MAX(latest.started_at) FROM request_details latest WHERE latest.request_id=r.id)
+            """;
+        String within="";
+        if(from!=null){within+=" AND latest.started_at>=?";args.add(from);}
+        if(to!=null){within+=" AND latest.started_at<=?";args.add(to);}
+        return """
+            LEFT JOIN LATERAL (SELECT request_id,started_at,capture_state,event_count
+                FROM request_details latest WHERE latest.request_id=r.id%s
+                ORDER BY started_at DESC LIMIT 1) d ON TRUE
+            """.formatted(within);
     }
 
     private record Candidate(String id,Timestamp startedAt) {}
 
     /** Requests within the given bounds that need (re)assessment, oldest first. */
-    private List<Candidate> pending(String bounds,List<Object> args) {
-        String sql="SELECT r.id,r.started_at FROM requests r LEFT JOIN request_assessments a ON a.request_id=r.id\n"+latest+"""
+    private List<Candidate> pending(String bounds,List<Object> args,Timestamp from,Timestamp to) {
+        var all=new ArrayList<Object>();
+        String sql="SELECT r.id,r.started_at FROM requests r LEFT JOIN request_assessments a ON a.request_id=r.id\n"+latest(from,to,all)+"""
             WHERE r.%s AND r.state<>'pending' AND %s AND (a.request_id IS NULL OR a.source_usage IS DISTINCT FROM r.usage_components
                 OR a.source_complete IS DISTINCT FROM r.usage_complete OR (d.request_id IS NOT NULL AND (a.classifier_version IS DISTINCT FROM ? OR a.source_capture_state IS DISTINCT FROM d.capture_state
                 OR a.source_event_count IS DISTINCT FROM d.event_count OR a.source_detail_started_at IS DISTINCT FROM d.started_at)))
             ORDER BY r.started_at,r.id LIMIT %d
             """.formatted(GATEWAY,bounds,LIMIT);
-        var all=new ArrayList<>(args);all.add(WorkClassifier.VERSION);
+        all.addAll(args);all.add(WorkClassifier.VERSION);
         return jdbc.query(sql,(rs,n)->new Candidate(rs.getString(1),rs.getTimestamp(2)),all.toArray());
     }
 
     public synchronized List<String> nextIds() {
         var ids=new LinkedHashSet<String>();
-        for(var c:pending("r.started_at>=?",List.of(Timestamp.from(clock.instant().minus(recent)))))ids.add(c.id());
+        var since=Timestamp.from(clock.instant().minus(recent));
+        for(var c:pending("r.started_at>=?",List.of(since),since,null))ids.add(c.id());
         for(var c:sweep())ids.add(c.id());
         return List.copyOf(ids);
     }
@@ -88,7 +103,7 @@ public final class PendingAssessmentQuery {
         String bounds=after;var args=new ArrayList<>(afterArgs);
         Candidate end=ends.isEmpty()?null:ends.getFirst();
         if(end!=null){bounds+=" AND r.started_at<=? AND (r.started_at<? OR r.id<=?)";args.addAll(List.of(end.startedAt(),end.startedAt(),end.id()));}
-        var found=pending(bounds,args);
+        var found=pending(bounds,args,cursorTime,end==null?null:end.startedAt());
         if(found.size()==LIMIT){var last=found.getLast();cursorTime=last.startedAt();cursorId=last.id();}  // more may remain in this slice
         else if(end!=null){cursorTime=end.startedAt();cursorId=end.id();}                                // slice done: move on
         else{cursorTime=null;cursorId=null;}                                                              // history done: wrap around

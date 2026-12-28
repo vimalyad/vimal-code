@@ -13,6 +13,8 @@ public interface AuditStore {
     }
     default boolean requiresAcknowledgedForwarding() { return false; }
     default boolean ready() { return true; }
+    /** As ready(), but may wait briefly for a fresh health check before refusing a request. */
+    default boolean awaitReady() { return ready(); }
     default void headers(String id,String redactedHeaders,long elapsedMs,boolean streaming) { }
     void finish(String id, Map<String, Object> fields);
     void access(AuditContext context, String memberId, int status, long elapsedMs, String headers, String query);

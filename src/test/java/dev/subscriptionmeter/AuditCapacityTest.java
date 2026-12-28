@@ -26,7 +26,7 @@ class AuditCapacityTest {
         }
     }
     @Test void unavailableAuditReturns503BeforeCallingGatewayOrCreatingUnsettledFailures()throws Exception{
-        var store=mock(AuditStore.class);when(store.requiresAcknowledgedForwarding()).thenReturn(true);when(store.ready()).thenReturn(false);
+        var store=mock(AuditStore.class);when(store.requiresAcknowledgedForwarding()).thenReturn(true);when(store.ready()).thenReturn(false);when(store.awaitReady()).thenReturn(false);
         var state=new DeploymentState();var filter=new GatewayAccessFilter(store,new CredentialRedactor(),new SimpleMeterRegistry(),state);
         var request=new MockHttpServletRequest("POST","/v1/messages");request.setServletPath("/v1/messages");
         var response=new MockHttpServletResponse();var called=new boolean[]{false};

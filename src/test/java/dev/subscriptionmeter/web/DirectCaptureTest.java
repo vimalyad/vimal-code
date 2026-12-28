@@ -122,7 +122,7 @@ class DirectCaptureTest {
     }
     @Test void kafkaPublishesRedactedCaptureAndResultInOrder() throws Exception {
         var publisher = mock(KafkaAuditPublisher.class);
-        when(publisher.ready()).thenReturn(true);
+        when(publisher.ready()).thenReturn(true);when(publisher.awaitReady()).thenReturn(true);
         var operations = new ArrayList<AuditOperation>();
         doAnswer(invocation -> operations.addAll(invocation.getArgument(0))).when(publisher).publish(anyList());
         var kafka = new KafkaAuditStore(publisher, store);

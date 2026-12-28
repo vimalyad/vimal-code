@@ -128,7 +128,7 @@ public class GatewayService {
                     }
                     metrics.persistenceFailed();
                     deployment.persistenceFailed();
-                    LOG.error("Final audit write failed for request {}; reconciliation required",id);
+                    LOG.error("Final audit write failed for request {}; reconciliation required",id,auditFailure);
                     throw auditFailure;
                 } finally {
                 metrics.phase(GatewayMetrics.Phase.CAPTURE_FINALIZATION,finalizeStarted);
@@ -139,7 +139,7 @@ public class GatewayService {
                 catch (RuntimeException e) {
                     metrics.persistenceFailed();
                     deployment.persistenceFailed();
-                    LOG.error("Usage write failed for request {}; pending record needs reconciliation", id);
+                    LOG.error("Usage write failed for request {}; pending record needs reconciliation", id, e);
                 } finally { metrics.phase(GatewayMetrics.Phase.RESULT_AUDIT,resultStarted);metrics.finished(result); }
                 }
             }
