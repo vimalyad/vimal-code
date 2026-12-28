@@ -28,7 +28,11 @@ public final class BrokerStore {
         public boolean allows(String model) { return allowedModels.isEmpty() || allowedModels.contains(model); }
     }
     public record Price(String model, BigDecimal input, BigDecimal cachedInput, BigDecimal output,
-                        Integer longContextTokens, BigDecimal longInput, BigDecimal longCachedInput, BigDecimal longOutput) {}
+                        Integer longContextTokens, BigDecimal longInput, BigDecimal longCachedInput, BigDecimal longOutput) {
+        Price withLongContextOf(Price stored) {
+            return new Price(model, input, cachedInput, output, stored.longContextTokens, stored.longInput, stored.longCachedInput, stored.longOutput);
+        }
+    }
     public record Usage(long input, long cachedInput, long output) {}
     public record Admission(String callId, String denial, String message) {
         static Admission allowed(String id) { return new Admission(id, null, null); }

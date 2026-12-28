@@ -7,12 +7,14 @@ import { Drawer, Meter, Strip, usageTone } from './parts';
 import { BROKER_KEY_DEFAULTS, BROKER_KEY_MAX_MODELS, DIRECT_KEY_LIMITS, EMBEDDING_MODELS } from './keyDefaults';
 import { groupModels, latestModels, limitProblems, modelProblems } from './modelCatalog';
 import { Blocked, ModelPicker } from './ModelPicker';
+import { PriceForm } from './PriceForm';
+import type { PriceRates } from './priceDraft';
 import './investigation.css';
 import { ApiError } from '../shared/api';
 import { Confirm, figure, exact, date, Loading, money, Notice, Panel, Segments, Select, Table, text, useMutation, useResource } from './ui';
 
 interface BrokerKey { profileManaged: boolean; id: string; name: string; purpose: string; memberId: string | null; prefix: string; active: boolean; viewable: boolean; weeklyBudgetUsd: number | null; rpm: number | null; allowedModels: string[]; maxOutputTokens: number; expiresAt: string | null; createdAt: string; createdBy: string; spentUsd: number; callsThisWeek: number }
-export interface Price { model: string; inputUsdPerMTok: number; cachedInputUsdPerMTok: number; outputUsdPerMTok: number; longContextTokens: number | null; longInputUsdPerMTok: number | null; longCachedInputUsdPerMTok: number | null; longOutputUsdPerMTok: number | null; updatedBy: string }
+export interface Price extends PriceRates { updatedBy: string }
 interface BrokerState { realKeyConfigured: boolean; upstreamHost: string; weeklyCapUsd: number; weekStart: string; spentUsd: number; remainingUsd: number; settings: { updatedAt: string; updatedBy: string }; keys: BrokerKey[]; prices: Price[] }
 interface Call { id: string; createdAt: string; keyName: string | null; purpose: string | null; model: string | null; streaming: boolean; state: string; statusCode: number | null; reservedUsd: number; costUsd: number | null; inputTokens: number | null; outputTokens: number | null; durationMs: number | null; errorType: string | null }
 interface Member { id: string; name: string; active: boolean }
@@ -35,7 +37,7 @@ export default function Broker({view}:{view:'budget'|'prices'|'keys'}) {
     catch (failure) { mutation.clearError(); setMessage(failure instanceof ApiError && failure.status === 409 ? key.name + ' cannot be shown again (the broker admin token changed since it was created). Create a replacement key.' : 'Could not load the key. Try again.'); }
   }
   const secret = (note: string, key: string, hide: () => void) => <div className="cu-secret"><p>{note}</p><code>{key}</code><div className="cu-bar"><button type="button" onClick={async () => { try { await navigator.clipboard.writeText(key); setMessage('Key copied.'); } catch { setMessage('Clipboard unavailable. Select and copy the key directly.'); } }}>Copy key</button><button type="button" onClick={hide}>Hide key</button></div></div>;
-  const [cap, setCap] = useState<string | null>(null), [priceForm, setPriceForm] = useState<Record<string, string> | null>(null), [removing, setRemoving] = useState<Price | null>(null), [search, setSearch] = useState('');
+  const [cap, setCap] = useState<string | null>(null), [priceForm, setPriceForm] = useState<{ saved?: Price } | null>(null), [removing, setRemoving] = useState<Price | null>(null), [search, setSearch] = useState('');
   const mutation = useMutation();
   const data = state.data;
   const memberName = (id: string | null) => id ? members.data?.find(member => member.id === id)?.name ?? id : '—';
@@ -43,10 +45,10 @@ export default function Broker({view}:{view:'budget'|'prices'|'keys'}) {
   async function act(work: () => Promise<unknown>, done: string) { setMessage(''); try { await work(); setMessage(done); refresh(); return true; } catch { return false; /* error shown above */ } }
   if (state.error && !state.data) return <Panel title="Paid API is unavailable"><Notice error>{state.error}</Notice><p className="cu-muted">The broker is a separate service that holds the real OpenAI key. Deploy it with <code>scripts/deploy_broker.py</code>; until then this section is unavailable.</p><button onClick={state.refresh}>Retry</button></Panel>;
   if (!data) return <Loading />;
+  const capChanged = cap !== null && cap.trim() !== '' && Number(cap) !== Number(data.weeklyCapUsd);
   const elapsed = (Date.now()-Date.parse(data.weekStart))/(7*86400000);
   const wanted = search.trim().toLowerCase();
   const priceRows = groupModels(data.prices.map(price => price.model)).flatMap(group => group.models.map(model => ({ group, price: data.prices.find(price => price.model === model)! }))).filter(row => row.price.model.toLowerCase().includes(wanted));
-  const long = priceForm && data.prices.find(price => price.model === priceForm.model.trim());
   return <>
     {view!=='keys'&&<div className="cu-heading"><h1>{{budget:'Budget & spend',prices:'Model prices'}[view]}</h1><button onClick={refresh} disabled={state.loading}>Refresh</button></div>}
     <Notice error>{state.error||members.error||mutation.error}</Notice><Notice>{message}</Notice>
@@ -57,7 +59,7 @@ export default function Broker({view}:{view:'budget'|'prices'|'keys'}) {
       <PotBar title="Weekly API spend" spent={Number(data.spentUsd)} cap={Number(data.weeklyCapUsd)} elapsed={elapsed}/>
       <p className="cu-muted">Projection assumes the average spending rate so far continues until Monday 5:30 AM IST.</p><form className="cu-bar" onSubmit={event => { event.preventDefault(); void act(() => mutation.run('/admin/broker/settings', 'PUT', { weeklyCapUsd: Number(cap) }), 'Weekly cap saved. It applies immediately.').then(ok => { if (ok) setCap(null); }); }}>
       <label>Weekly cap for all OpenAI spending (USD)<input required type="number" min="0" max="10000" step="0.01" value={cap ?? String(data.weeklyCapUsd)} onChange={event => setCap(event.target.value)} /></label>
-      <button className="cu-primary" disabled={mutation.busy || cap === null}>Save cap</button></form>
+      <button className="cu-primary" disabled={mutation.busy || !capChanged}>{mutation.busy ? 'Saving…' : 'Save cap'}</button>{!capChanged && <span className="cu-muted">Change the amount to save a new cap.</span>}</form>
       <p className="cu-muted">Every call reserves its worst-case cost first, so total spending cannot pass this cap. Also set a budget limit on the key in OpenAI’s dashboard as a second safeguard.</p>
       <p>Review <a href="#/settings/session-summaries">Session summaries</a> for automated usage or manage per-key limits in <a href="#/settings/virtual-keys">Virtual keys</a>.</p></Panel>
 
@@ -77,16 +79,12 @@ export default function Broker({view}:{view:'budget'|'prices'|'keys'}) {
 
     }
     {view==='prices'&&<Panel title="Model prices"><p className="cu-muted">Only priced models can be called, because the cap is enforced with these rates. Keep them in line with OpenAI’s published prices. All rates are USD per 1M tokens, newest models first.</p>
-      <div className="cu-toolbar"><label>Search models<input type="search" value={search} placeholder="gpt-6" onChange={event => setSearch(event.target.value)} /></label><button className="cu-primary" onClick={() => { mutation.clearError(); setPriceForm({ model: '', inputUsdPerMTok: '', cachedInputUsdPerMTok: '', outputUsdPerMTok: '' }); }}>Add model price</button></div>
+      <div className="cu-toolbar"><label>Search models<input type="search" value={search} placeholder="gpt-6" onChange={event => setSearch(event.target.value)} /></label><button className="cu-primary" onClick={() => { mutation.clearError(); setPriceForm({}); }}>Add model price</button></div>
       {!priceRows.length ? <p className="cu-empty">{data.prices.length ? `No priced model matches “${search.trim()}”.` : 'No models are priced yet, so none can be called.'}</p> : <div className="bk-prices"><Table label="Model prices" headings={['Model', 'Input', 'Cached input', 'Output', 'Long context', '']}>{priceRows.map(({ group, price }) => <tr key={price.model}><td><span className="cu-mono">{price.model}</span>{group.id === 'latest' && <> <span className="cu-badge good">Latest</span></>}</td><td>{usd(price.inputUsdPerMTok)}</td><td>{usd(price.cachedInputUsdPerMTok)}</td><td>{usd(price.outputUsdPerMTok)}</td><td>{price.longContextTokens ? <>{usd(price.longInputUsdPerMTok)} in · {usd(price.longOutputUsdPerMTok)} out<br /><span className="cu-muted">above {exact(price.longContextTokens)} tokens</span></> : '—'}</td>
-        <td><div className="cu-bar"><button className="cu-link" aria-label={'Edit price: ' + price.model} onClick={() => { mutation.clearError(); setPriceForm({ model: price.model, inputUsdPerMTok: String(price.inputUsdPerMTok), cachedInputUsdPerMTok: String(price.cachedInputUsdPerMTok), outputUsdPerMTok: String(price.outputUsdPerMTok) }); }}>Edit</button><button className="cu-link cu-danger" aria-label={'Remove price: ' + price.model} onClick={() => { mutation.clearError(); setRemoving(price); }}>Remove</button></div></td></tr>)}</Table></div>}
+        <td><div className="cu-bar"><button className="cu-link" aria-label={'Edit price: ' + price.model} onClick={() => { mutation.clearError(); setPriceForm({ saved: price }); }}>Edit</button><button className="cu-link cu-danger" aria-label={'Remove price: ' + price.model} onClick={() => { mutation.clearError(); setRemoving(price); }}>Remove</button></div></td></tr>)}</Table></div>}
       {removing && <Confirm title={'Remove the price for ' + removing.model + '?'} description="No key can call this model until it is priced again, including keys that list it." busy={mutation.busy} onClose={() => setRemoving(null)} onConfirm={() => void act(() => mutation.run('/admin/broker/prices/' + encodeURIComponent(removing.model), 'DELETE'), removing.model + ' can no longer be called.').then(() => setRemoving(null))} />}
-      {priceForm && <Drawer label="Model price" title={priceForm.model && data.prices.some(price => price.model === priceForm.model) ? 'Edit ' + priceForm.model : 'Add model price'} onClose={() => setPriceForm(null)}><Notice error>{mutation.error}</Notice><form className="cu-filter-grid" onSubmit={event => { event.preventDefault(); void act(() => mutation.run('/admin/broker/prices', 'PUT', { model: priceForm.model.trim(), inputUsdPerMTok: Number(priceForm.inputUsdPerMTok), cachedInputUsdPerMTok: Number(priceForm.cachedInputUsdPerMTok), outputUsdPerMTok: Number(priceForm.outputUsdPerMTok),
-        // Saving replaces the whole row, so the long-context rates this form does not edit must be sent back.
-        ...(long && { longContextTokens: long.longContextTokens, longInputUsdPerMTok: long.longInputUsdPerMTok, longCachedInputUsdPerMTok: long.longCachedInputUsdPerMTok, longOutputUsdPerMTok: long.longOutputUsdPerMTok }) }), 'Price saved.').then(ok => { if (ok) setPriceForm(null); }); }}>
-        {(['model', 'inputUsdPerMTok', 'cachedInputUsdPerMTok', 'outputUsdPerMTok'] as const).map(field => <label key={field}>{{ model: 'Model name', inputUsdPerMTok: 'Input (USD per 1M)', cachedInputUsdPerMTok: 'Cached input (USD per 1M)', outputUsdPerMTok: 'Output (USD per 1M)' }[field]}<input required {...(field === 'model' ? { maxLength: 100, pattern: '[A-Za-z0-9._:\\-]+' } : { type: 'number', min: '0', max: '1000', step: '0.000001' })} value={priceForm[field] ?? ''} onChange={event => setPriceForm({ ...priceForm, [field]: event.target.value })} /></label>)}
-        {long?.longContextTokens && <p className="cu-muted">Its long-context rates above {exact(long.longContextTokens)} tokens stay as they are.</p>}
-        <div className="cu-bar"><button className="cu-primary" disabled={mutation.busy}>Save price</button><button type="button" onClick={() => setPriceForm(null)}>Cancel</button></div></form></Drawer>}
+      {priceForm && <PriceForm key={priceForm.saved?.model ?? ''} saved={priceForm.saved} priced={data.prices.map(price => price.model)} busy={mutation.busy} error={mutation.error} onCancel={() => setPriceForm(null)}
+        onSubmit={price => void act(() => mutation.run('/admin/broker/prices', 'PUT', price), 'Price saved.').then(ok => { if (ok) setPriceForm(null); })} />}
     </Panel>
 
     }
@@ -107,12 +105,12 @@ export default function Broker({view}:{view:'budget'|'prices'|'keys'}) {
 
 function KeyForm({ error, title, issued, existing, prices, members, busy, onSubmit, onCancel }: { error: string; title: string; issued?: ReactNode; existing?: BrokerKey; prices: Price[]; members: Member[]; busy: boolean; onSubmit: (body: Record<string, unknown>) => void | Promise<void>; onCancel: () => void }) {
   const [name, setName] = useState(existing?.name ?? ''), [purpose, setPurpose] = useState(existing?.purpose ?? 'session_summary'), [member, setMember] = useState(existing?.memberId ?? '');
-  const [budget, setBudget] = useState(existing?.weeklyBudgetUsd == null ? '' : String(existing.weeklyBudgetUsd)), [rpm, setRpm] = useState(existing?.rpm == null ? '' : String(existing.rpm));
+  const [budget, setBudget] = useState(String((existing ? existing.weeklyBudgetUsd : BROKER_KEY_DEFAULTS.weeklyBudgetUsd) ?? '')), [rpm, setRpm] = useState(existing?.rpm == null ? '' : String(existing.rpm));
   const expiryDate = localDateInput(existing?.expiresAt ?? '').slice(0, 10);
-  const [models, setModels] = useState<string[]>(existing?.allowedModels ?? []), [maxOutput, setMaxOutput] = useState(String(existing?.maxOutputTokens ?? BROKER_KEY_DEFAULTS.maxOutputTokens)), [expires, setExpires] = useState(expiryDate);
+  const [models, setModels] = useState<string[]>(existing?.allowedModels ?? latestModels(prices.map(price => price.model))), [maxOutput, setMaxOutput] = useState(String(existing?.maxOutputTokens ?? BROKER_KEY_DEFAULTS.maxOutputTokens)), [expires, setExpires] = useState(expiryDate);
   const id = useId(), direct = existing?.purpose === 'member_direct', names = prices.map(price => price.model);
   // A direct key only works with its own budget, rate and models, so it is never offered "any priced model" here.
-  const [limited, setLimited] = useState(direct || Boolean(existing?.allowedModels.length));
+  const [limited, setLimited] = useState(direct || models.length > 0);
   const problems = direct ? limitProblems({ budget, rpm, maxOutput, models }, [...names, ...EMBEDDING_MODELS.map(item => item.model)])
     : limited ? modelProblems(models, BROKER_KEY_MAX_MODELS) : [];
   function submit(event: FormEvent) {
@@ -133,6 +131,7 @@ function KeyForm({ error, title, issued, existing, prices, members, busy, onSubm
       onChange={value => { setLimited(value === 'chosen'); if (value === 'chosen' && !models.length) setModels(latestModels(names)); }} />
       {!limited && <p className="cu-muted">This key can call all {names.length} priced models, and any priced later.</p>}</div>}
     {limited && <ModelPicker direct={direct} prices={prices} values={models} onChange={setModels} max={direct ? DIRECT_KEY_LIMITS.models : BROKER_KEY_MAX_MODELS} disabled={busy} />}
+    {!existing && limited && purpose === 'session_summary' && <p className="cu-muted">Include the model chosen under <a href="#/settings/session-summaries">Session summaries</a>, or summaries with this key will be refused.</p>}
     <Blocked id={id} problems={problems} />
     <div className="cu-bar"><button className="cu-primary" aria-describedby={id} disabled={busy || problems.length > 0}>{existing ? 'Save key' : 'Create key'}</button><button type="button" onClick={onCancel}>{issued ? 'Done' : 'Cancel'}</button></div>
   </form></Drawer>;

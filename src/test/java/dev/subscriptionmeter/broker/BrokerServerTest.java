@@ -177,6 +177,19 @@ class BrokerServerTest {
         assertThat(send("POST", "/v1/responses", key, "{\"model\":\"gpt-6-luna\",\"input\":\"x\"}").statusCode()).isEqualTo(401);
         assertThat(send("PUT", "/admin/prices", ADMIN, "{\"model\":\"gpt-new\",\"inputUsdPerMTok\":1,\"cachedInputUsdPerMTok\":0.1,\"outputUsdPerMTok\":4}").statusCode()).isEqualTo(200);
         assertThat(store.price("gpt-new")).isPresent();
+        // Rates for large requests survive an update that does not mention them; only an explicit null clears them.
+        String base = "{\"model\":\"gpt-long\",\"inputUsdPerMTok\":1,\"cachedInputUsdPerMTok\":0.1,\"outputUsdPerMTok\":2";
+        assertThat(send("PUT", "/admin/prices", ADMIN, base + ",\"longContextTokens\":1000,\"longInputUsdPerMTok\":3,\"longCachedInputUsdPerMTok\":0.3,\"longOutputUsdPerMTok\":6}").statusCode()).isEqualTo(200);
+        assertThat(send("PUT", "/admin/prices", ADMIN, base + "}").statusCode()).isEqualTo(200);
+        var kept = store.price("gpt-long").orElseThrow();
+        assertThat(kept.longContextTokens()).isEqualTo(1000);
+        assertThat(kept.longCachedInput()).isEqualByComparingTo("0.3");
+        assertThat(BrokerStore.cost(kept, new BrokerStore.Usage(2000, 0, 0))).isEqualByComparingTo("0.006");
+        assertThat(send("GET", "/admin/state", ADMIN, null).body()).contains("\"longCachedInputUsdPerMTok\":0.3");
+        assertThat(send("PUT", "/admin/prices", ADMIN, base + ",\"longContextTokens\":null,\"longInputUsdPerMTok\":null,\"longCachedInputUsdPerMTok\":null,\"longOutputUsdPerMTok\":null}").statusCode()).isEqualTo(200);
+        assertThat(store.price("gpt-long").orElseThrow().longContextTokens()).isNull();
+        // A threshold without its rates would silently bill large requests at the normal rate.
+        assertThat(send("PUT", "/admin/prices", ADMIN, base + ",\"longContextTokens\":1000}").statusCode()).isEqualTo(400);
         assertThat(send("DELETE", "/admin/prices/gpt-new", ADMIN, null).statusCode()).isEqualTo(200);
         var log = json(send("GET", "/admin/log", ADMIN, null));
         assertThat(log.toString()).contains("broker.key.create", "broker.key.revoke", "broker.price.update", "broker.price.delete", "\"actor\":\"owner\"");

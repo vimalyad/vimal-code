@@ -400,7 +400,7 @@ Use **Settings → Session summaries** for the model, rates and weekly summary b
 
 Only the private broker needs the paid provider credential. It checks virtual key status, expiry and model access, reserves estimated cost before sending a call and settles against reported usage. Pending and unknown reservations count against available funds. The global weekly cap resets Monday at 05:30 IST.
 
-Use **Settings → Budget & spend** for recent calls and the global cap, **Model prices** for rates and **Virtual keys** for key-specific controls. Reveals are audited. Direct API keys use their own limits. Gateway fallback uses the assigned profile’s shared budget. Both consume the global cap.
+Use **Settings → Budget & spend** for recent calls and the global cap, **Model prices** for rates (including the higher rates some models charge for large requests) and **Virtual keys** for key-specific controls. Reveals are audited. Direct API keys use their own limits. Gateway fallback uses the assigned profile’s shared budget. Both consume the global cap.
 
 ### Deploying the broker
 

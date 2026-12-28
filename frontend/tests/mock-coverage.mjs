@@ -128,7 +128,7 @@ try {
     model: 'gpt-5-mini',
     reviewId: 'v1',
   };
-  const limits = { weeklyBudgetUsd: 25, rpm: 60, allowedModels: ['gpt-6-luna'], maxOutputTokens: 16384 };
+  const limits = { weeklyBudgetUsd: 25, rpm: 120, allowedModels: ['gpt-6-luna'], maxOutputTokens: 16384 };
   const bodies = {
     '/admin/api/connectors/:connectorId': { enabled: false },
     '/admin/api/profiles/:profileId/assign': { keys: [{ memberId: 'm3', keyId: 'm3' }] },
