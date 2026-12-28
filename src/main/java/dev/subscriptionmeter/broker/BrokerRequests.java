@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.core.json.JsonFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -15,6 +17,26 @@ public final class BrokerRequests {
     static final JsonMapper JSON = JsonMapper.builder(JsonFactory.builder()
             .streamReadConstraints(StreamReadConstraints.builder().maxDocumentLength(MAX_BODY_BYTES)
                     .maxStringLength(MAX_BODY_BYTES).maxNestingDepth(128).build()).build()).build();
+    private static final Set<String> DIRECT_FIELDS = Set.of("model", "input", "instructions", "max_output_tokens", "stream", "store");
+    private static final JsonMapper DIRECT_JSON = JsonMapper.builder(JsonFactory.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
+    public static final int MAX_DIRECT_BYTES = 1024 * 1024;
+
+    public static boolean validDirectBody(byte[] bytes) {
+        if (bytes.length > MAX_DIRECT_BYTES) return false;
+        try {
+            var json = DIRECT_JSON.readTree(bytes);
+            if (json == null || !json.isObject() || !DIRECT_FIELDS.containsAll(json.propertyNames())) return false;
+            return json.path("model").isString() && json.path("input").isString()
+                && (!json.has("instructions") || json.path("instructions").isString())
+                && (!json.has("max_output_tokens") || (json.path("max_output_tokens").isIntegralNumber()
+                        && json.path("max_output_tokens").canConvertToInt() && json.path("max_output_tokens").asInt() > 0))
+                && (!json.has("stream") || json.path("stream").isBoolean())
+                && (!json.has("store") || (json.path("store").isBoolean() && !json.path("store").asBoolean()));
+        } catch (RuntimeException e) { return false; }
+    }
+
     /** Tools billed per use (not by tokens) would bypass budgets, so only client-executed tools pass. */
     static final Set<String> ALLOWED_TOOL_TYPES = Set.of("function", "custom");
 
@@ -55,6 +77,19 @@ public final class BrokerRequests {
 
     public static BigDecimal estimate(BrokerStore.Price price, Checked c) {
         return BrokerStore.cost(price, new BrokerStore.Usage(c.estimatedInputTokens(), 0, c.maxOutputTokens()));
+    }
+
+    /** Direct calls allow text only. Reserve at least one token per UTF-8 byte, plus framing,
+     * at the highest configured rates (the estimate itself can cross the long-context boundary). */
+    static BigDecimal estimateDirect(BrokerStore.Price price, Checked checked) {
+        BigDecimal input = price.input().max(price.cachedInput());
+        BigDecimal output = price.output();
+        if (price.longInput() != null) input = input.max(price.longInput());
+        if (price.longCachedInput() != null) input = input.max(price.longCachedInput());
+        if (price.longOutput() != null) output = output.max(price.longOutput());
+        return input.multiply(BigDecimal.valueOf((long) checked.body().length + 64))
+                .add(output.multiply(BigDecimal.valueOf(checked.maxOutputTokens())))
+                .movePointLeft(6).setScale(6, java.math.RoundingMode.UP);
     }
 
     static BrokerStore.Usage usage(JsonNode response) {

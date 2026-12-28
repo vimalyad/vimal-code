@@ -64,6 +64,7 @@ class VirtualKeyRequestFlowTest {
     @BeforeEach void setup() {
         new ResourceDatabasePopulator(new FileSystemResource("deploy/migrations/V014__virtual_key_requests.sql")).execute(source);
         jdbc.update("DELETE FROM virtual_key_requests");
+        jdbc.update("DELETE FROM broker_keys WHERE purpose='admin_direct'");
         jdbc.update("UPDATE portal_accounts SET role='member' WHERE role='admin'");
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(portalFilter, adminFilter).build();
     }
@@ -166,6 +167,67 @@ class VirtualKeyRequestFlowTest {
 
     private record Login(String id, String username, Cookie cookie, String csrf) {}
 
+    private static final String ADMIN_DIRECT = "/admin/direct-api-keys";
+    private static final String DIRECT_FORM = """
+        {"name":"Workspace Direct","weeklyBudgetUsd":1,"rpm":3,"allowedModels":["gpt-6-luna","text-embedding-3-small"],"maxOutputTokens":100}
+        """;
+
+    private String issueAdminDirect(Login admin, String form) throws Exception {
+        var issued = mvc.perform(write(ADMIN_DIRECT, admin, form)).andExpect(status().isCreated()).andReturn().getResponse();
+        assertThat(issued.getHeader("Cache-Control")).isEqualTo("no-store");
+        return JSON.readTree(issued.getContentAsString()).path("key").asString();
+    }
+
+    @Test void adminDirectIssuanceIsScopedAuditedAndOneTimeOnly() throws Exception {
+        mvc.perform(get(ADMIN_DIRECT).servletPath(ADMIN_DIRECT).header("Authorization", "Bearer " + BOOTSTRAP))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(ADMIN_DIRECT).servletPath(ADMIN_DIRECT).header("Authorization", "Bearer " + BOOTSTRAP)
+                .contentType("application/json").content(DIRECT_FORM)).andExpect(status().isUnauthorized());
+        Login member = login("member"), admin = login("admin"), other = login("admin");
+        mvc.perform(get(ADMIN_DIRECT).servletPath(ADMIN_DIRECT).cookie(member.cookie())).andExpect(status().isForbidden());
+        mvc.perform(write(ADMIN_DIRECT, member, DIRECT_FORM)).andExpect(status().isForbidden());
+        mvc.perform(write(ADMIN_DIRECT, admin, DIRECT_FORM).header("Sec-Fetch-Site", "cross-site")).andExpect(status().isForbidden());
+        mvc.perform(post(ADMIN_DIRECT).servletPath(ADMIN_DIRECT).cookie(admin.cookie()).header("X-Portal-Request", "1")
+                .contentType("application/json").content(DIRECT_FORM)).andExpect(status().isForbidden());
+        for (String invalid : List.of(DIRECT_FORM.replace("\"weeklyBudgetUsd\":1", "\"weeklyBudgetUsd\":100.01"),
+                DIRECT_FORM.replace("\"rpm\":3", "\"rpm\":121"), DIRECT_FORM.replace("100}", "128001}"),
+                DIRECT_FORM.replace("gpt-6-luna", "unknown-model"), DIRECT_FORM.replace("\"gpt-6-luna\",\"text-embedding-3-small\"", ""),
+                DIRECT_FORM.replace("\"rpm\":3", "\"rpm\":2,\"rpm\":3"), DIRECT_FORM.replace("100}", "100,\"owner\":\"other\"}"))) {
+            mvc.perform(write(ADMIN_DIRECT, admin, invalid)).andExpect(status().isBadRequest());
+        }
+        String key = issueAdminDirect(admin, DIRECT_FORM);
+        assertThat(key).matches("cudk_[A-Za-z0-9_-]{43}");
+        mvc.perform(write(ADMIN_DIRECT, admin, DIRECT_FORM.replace("Workspace Direct", key))).andExpect(status().isBadRequest());
+        var row = read(ADMIN_DIRECT, other).get(0);
+        String id = row.path("id").asString();
+        assertThat(row.path("ownerAccountId").asString()).isEqualTo(admin.id());
+        assertThat(row.path("ownerUsername").asString()).isEqualTo(admin.username());
+        assertThat(row.path("prefix").asString()).isEqualTo(key.substring(0, 12));
+        assertThat(row.path("limits").path("maxOutputTokens").asInt()).isEqualTo(100);
+        assertThat(row.toString()).doesNotContain(key);
+        var stored = jdbc.queryForMap("SELECT * FROM broker_keys WHERE id=?", id);
+        assertThat(stored.get("key_sealed")).isNull();
+        assertThat(stored.get("key_hash")).isNotEqualTo(key);
+        String owner = (String) stored.get("member_id");
+        assertThat(jdbc.queryForMap("SELECT active,gateway_key_active FROM members WHERE id=?", owner))
+                .containsEntry("active", false).containsEntry("gateway_key_active", false);
+        var direct = context.getBean(dev.subscriptionmeter.portal.DirectVirtualKeys.class);
+        assertThat(direct.owner(key)).contains(owner);
+        mvc.perform(get(ADMIN_DIRECT).servletPath(ADMIN_DIRECT).header("Authorization", "Bearer " + key)).andExpect(status().isUnauthorized());
+        mvc.perform(get(MEMBER).servletPath(MEMBER).header("Authorization", "Bearer " + key)).andExpect(status().isUnauthorized());
+        String revoke = ADMIN_DIRECT + "/" + id + "/revoke";
+        mvc.perform(write(revoke, member, "{}")).andExpect(status().isForbidden());
+        mvc.perform(write(revoke, other, "{}")).andExpect(status().isNoContent());
+        mvc.perform(write(revoke, other, "{}")).andExpect(status().isNoContent());
+        assertThat(direct.owner(key)).isEmpty();
+        assertThat(read(ADMIN_DIRECT, admin).get(0).path("active").asBoolean()).isFalse();
+        var actions = jdbc.queryForList("SELECT actor_id,action,details_json FROM admin_action_log WHERE target_id=? ORDER BY occurred_at", id);
+        assertThat(actions).hasSize(2);
+        assertThat(actions.get(0)).containsEntry("action", "admin_direct_key.issue").containsEntry("actor_id", admin.id());
+        assertThat(actions.get(1)).containsEntry("action", "admin_direct_key.revoke").containsEntry("actor_id", other.id());
+        assertThat(actions.toString()).doesNotContain(key);
+    }
+
     @Test void provisionsOnlyForActiveMembersAndRejectsRevokedOrInternalKeys() throws Exception {
         Login member = login("member"), other = login("member"), admin = login("admin");
         String id = submit(member, "Direct API testing").path("request").path("id").asString();
@@ -239,6 +301,30 @@ class VirtualKeyRequestFlowTest {
                     context.getBean(dev.subscriptionmeter.deployment.InstanceLease.class), context.getBean(dev.subscriptionmeter.audit.CredentialRedactor.class), "http://127.0.0.1:" + port);
             try {
                 var direct = MockMvcBuilders.standaloneSetup(controller).addFilters(context.getBean(dev.subscriptionmeter.audit.GatewayAccessFilter.class)).build();
+                String adminKey = issueAdminDirect(admin, DIRECT_FORM);
+                String adminId = read(ADMIN_DIRECT, admin).get(0).path("id").asString();
+                String adminOwner = directKeys.owner(adminKey).orElseThrow();
+                var internal = store.create("Meridian QC Other", "other", memberId, null, null, null, 100, null, "synthetic");
+                String adminResponses = "/api/v1/responses", adminEmbeddings = "/api/v1/embeddings";
+                String prompt = "{\"model\":\"gpt-6-luna\",\"input\":\"" + adminKey + "\"}";
+                String vectorsBody = "{\"model\":\"text-embedding-3-small\",\"input\":[\"one\",\"two\"],\"dimensions\":3}";
+                direct.perform(get(models).header("Authorization", "Bearer " + adminKey)).andExpect(status().isOk())
+                        .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data[*].id")
+                                .value(org.hamcrest.Matchers.containsInAnyOrder("gpt-6-luna", "text-embedding-3-small")));
+                for (String publicPath : List.of(models, adminResponses, adminEmbeddings)) {
+                    var request = publicPath.equals(models) ? get(publicPath) : post(publicPath).contentType("application/json").content(prompt);
+                    direct.perform(request.servletPath(publicPath).header("Authorization", "Bearer " + internal.key())).andExpect(status().isUnauthorized());
+                }
+                direct.perform(post(adminResponses).servletPath(adminResponses).header("Authorization", "Bearer " + adminKey)
+                        .contentType("application/json").content(prompt)).andExpect(status().isOk());
+                direct.perform(post(adminEmbeddings).servletPath(adminEmbeddings).header("Authorization", "Bearer " + adminKey)
+                        .contentType("application/json").content(vectorsBody)).andExpect(status().isOk());
+                assertThat(jdbc.queryForList("SELECT operation FROM broker_calls WHERE key_id=? AND purpose='admin_direct' AND state='settled'", String.class, adminId))
+                        .containsExactlyInAnyOrder(null, "embeddings");
+                var adminAudit = jdbc.queryForList("SELECT request_headers,request_body,response_body FROM request_details WHERE member_id=?", adminOwner);
+                assertThat(adminAudit).hasSize(2);
+                assertThat(adminAudit.toString()).doesNotContain(adminKey, "test-key", "\"embedding\":[");
+
                 direct.perform(get(models).header("Authorization", "Bearer " + key)).andExpect(status().isOk())
                         .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data[0].id").value("gpt-6-luna"));
                 String responses = "/api/v1/responses";

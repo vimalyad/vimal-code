@@ -54,9 +54,12 @@ public final class BrokerServer {
         server = HttpServer.create(new InetSocketAddress(bind, port), 64);
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.createContext("/healthz", exchange -> safely(exchange, () -> health(exchange)));
-        server.createContext("/v1/responses", exchange -> safely(exchange, () -> proxy(exchange)));
-        server.createContext("/v1/embeddings", exchange -> safely(exchange, () -> embeddings(exchange)));
-        server.createContext("/v1/models", exchange -> safely(exchange, () -> models(exchange)));
+        server.createContext("/v1/responses", exchange -> safely(exchange, () -> proxy(exchange, false)));
+        server.createContext("/v1/embeddings", exchange -> safely(exchange, () -> embeddings(exchange, false)));
+        server.createContext("/v1/models", exchange -> safely(exchange, () -> models(exchange, false)));
+        server.createContext("/direct/v1/responses", exchange -> safely(exchange, () -> proxy(exchange, true)));
+        server.createContext("/direct/v1/embeddings", exchange -> safely(exchange, () -> embeddings(exchange, true)));
+        server.createContext("/direct/v1/models", exchange -> safely(exchange, () -> models(exchange, true)));
         server.createContext("/admin/", exchange -> safely(exchange, () -> admin(exchange)));
         server.createContext("/", exchange -> safely(exchange, () -> error(exchange, 404, "not_found", "Unknown route.")));
         server.start();
@@ -104,24 +107,32 @@ public final class BrokerServer {
         json(exchange, 200, Map.of("ok", true, "realKeyConfigured", realKey.get().isPresent()));
     }
 
-    private void models(HttpExchange exchange) throws IOException {
-        var key = store.authenticate(bearer(exchange), clock.instant());
+    private void models(HttpExchange exchange, boolean adminDirect) throws IOException {
+        if (adminDirect && (!exchange.getRequestURI().getPath().equals("/direct/v1/models")
+                || exchange.getRequestURI().getRawQuery() != null || !exchange.getRequestMethod().equals("GET"))) {
+            error(exchange, 405, "method_not_allowed", "Only GET /v1/models is supported."); return;
+        }
+        var key = adminDirect ? store.authenticateAdminDirect(bearer(exchange)) : store.authenticate(bearer(exchange), clock.instant());
         if (key.isEmpty()) { error(exchange, 401, "broker_invalid_key", "Invalid, revoked or expired key."); return; }
         var data = new ArrayList<Map<String, Object>>();
-        for (var price : store.state(clock.instant(), false).get("prices") instanceof List<?> l ? l : List.of()) {
-            String model = String.valueOf(((Map<?, ?>) price).get("model"));
+        for (String model : store.pricedModels()) {
             if (key.get().allows(model)) data.add(Map.of("id", model, "object", "model", "owned_by", "openai"));
         }
+        if (adminDirect) for (String model : EmbeddingRequests.MODELS)
+            if (key.get().allows(model) && data.stream().noneMatch(m -> model.equals(m.get("id"))))
+                data.add(Map.of("id", model, "object", "model", "owned_by", "openai"));
         json(exchange, 200, Map.of("object", "list", "data", data));
     }
 
+    private static final dev.subscriptionmeter.audit.CredentialRedactor REDACTOR = new dev.subscriptionmeter.audit.CredentialRedactor();
     private final java.util.concurrent.Semaphore embeddingSlots = new java.util.concurrent.Semaphore(4);
 
-    private void embeddings(HttpExchange x) throws IOException {
-        if (!x.getRequestURI().getPath().equals("/v1/embeddings") || x.getRequestURI().getRawQuery()!=null
+    private void embeddings(HttpExchange x, boolean adminDirect) throws IOException {
+        if (!x.getRequestURI().getPath().equals(adminDirect ? "/direct/v1/embeddings" : "/v1/embeddings") || x.getRequestURI().getRawQuery()!=null
                 || !x.getRequestMethod().equals("POST")) { error(x, 405, "method_not_allowed", "Only POST /v1/embeddings is supported."); return; }
         var now = clock.instant();
-        var key = store.authenticate(bearer(x), now).filter(k -> k.purpose().equals("member_direct"));
+        var key = adminDirect ? store.authenticateAdminDirect(bearer(x))
+                : store.authenticate(bearer(x), now).filter(k -> k.purpose().equals("member_direct"));
         if (key.isEmpty()) { error(x, 401, "invalid_api_key", "Invalid or inactive direct key."); return; }
         if (!embeddingSlots.tryAcquire()) { x.getResponseHeaders().set("Retry-After", "1"); error(x, 429, "overloaded", "Embeddings capacity is busy."); return; }
         try {
@@ -130,6 +141,10 @@ public final class BrokerServer {
             EmbeddingRequests.Checked checked;
             try { checked = EmbeddingRequests.check(raw); }
             catch (RuntimeException e) { error(x, 400, "invalid_request", "Invalid embeddings fields, input, or model."); return; }
+            if (adminDirect && !key.get().allows(checked.model())) {
+                deny(x, store.deny(key.get(), checked.model(), false, now, 400, "broker_model_not_allowed", "This key may not use this model."), 400);
+                return;
+            }
             var secret = realKey.get();
             if (secret.isEmpty()) { error(x, 502, "upstream_error", "Upstream credential unavailable."); return; }
             var admission = store.admit(key.get(), checked.model(), false, embeddingCost(raw.length), now, checked.items());
@@ -185,18 +200,23 @@ public final class BrokerServer {
         return BigDecimal.valueOf(tokens).multiply(new BigDecimal("0.00000002")).setScale(6, java.math.RoundingMode.UP);
     }
 
-    private void proxy(HttpExchange exchange) throws Exception {
+    private void proxy(HttpExchange exchange, boolean adminDirect) throws Exception {
         Instant now = clock.instant();
-        if (!"POST".equals(exchange.getRequestMethod()) || exchange.getRequestURI().getRawQuery() != null) {
+        if (!"POST".equals(exchange.getRequestMethod()) || exchange.getRequestURI().getRawQuery() != null
+                || (adminDirect && !exchange.getRequestURI().getPath().equals("/direct/v1/responses"))) {
             error(exchange, 405, "method_not_allowed", "Only POST /v1/responses is supported."); return;
         }
-        var key = store.authenticate(bearer(exchange), now);
+        var key = adminDirect ? store.authenticateAdminDirect(bearer(exchange)) : store.authenticate(bearer(exchange), now);
         if (key.isEmpty()) {
             deny(exchange, store.deny(null, null, false, now, 401, "broker_invalid_key", "Invalid, revoked or expired key."), 401);
             return;
         }
-        byte[] raw = body(exchange, BrokerRequests.MAX_BODY_BYTES);
+        byte[] raw = body(exchange, adminDirect ? BrokerRequests.MAX_DIRECT_BYTES : BrokerRequests.MAX_BODY_BYTES);
         if (raw == null) { deny(exchange, store.deny(key.get(), null, false, now, 413, "broker_body_too_large", "Request body is too large."), 413); return; }
+        if (adminDirect && !BrokerRequests.validDirectBody(raw)) {
+            deny(exchange, store.deny(key.get(), null, false, now, 400, "invalid_request", "Only stateless text Responses requests are supported."), 400);
+            return;
+        }
         BrokerRequests.Checked checked;
         try { checked = BrokerRequests.check(raw, key.get()); }
         catch (BrokerRequests.Invalid invalid) { deny(exchange, store.deny(key.get(), null, false, now, 400, invalid.type(), invalid.getMessage()), 400); return; }
@@ -207,10 +227,12 @@ public final class BrokerServer {
         }
         var secret = realKey.get();
         if (secret.isEmpty()) { deny(exchange, store.deny(key.get(), checked.model(), checked.streaming(), now, 503, "broker_not_configured", "The broker has no OpenAI key configured."), 503); return; }
-        var admission = store.admitGateway(key.get(), checked.model(), checked.streaming(), BrokerRequests.estimate(price.get(), checked), now,
-                exchange.getRequestHeaders().getFirst("X-Gateway-Key-Id"));
-        if (!admission.ok()) { deny(exchange, admission, 429); return; }
-        forward(exchange, checked, price.get(), admission.callId(), secret.get());
+        var estimate = adminDirect ? BrokerRequests.estimateDirect(price.get(), checked) : BrokerRequests.estimate(price.get(), checked);
+        var admission = adminDirect ? store.admit(key.get(), checked.model(), checked.streaming(), estimate, now)
+                : store.admitGateway(key.get(), checked.model(), checked.streaming(), estimate, now,
+                        exchange.getRequestHeaders().getFirst("X-Gateway-Key-Id"));
+        if (!admission.ok()) { deny(exchange, admission, "invalid_api_key".equals(admission.denial()) ? 401 : 429); return; }
+        forward(exchange, checked, price.get(), admission.callId(), secret.get(), adminDirect);
     }
 
     private static void deny(HttpExchange exchange, BrokerStore.Admission denied, int status) throws IOException {
@@ -218,7 +240,7 @@ public final class BrokerServer {
         error(exchange, status, denied.denial(), denied.message());
     }
 
-    private void forward(HttpExchange exchange, BrokerRequests.Checked checked, BrokerStore.Price price, String callId, String secret) throws Exception {
+    private void forward(HttpExchange exchange, BrokerRequests.Checked checked, BrokerStore.Price price, String callId, String secret, boolean adminDirect) throws Exception {
         exchange.getResponseHeaders().set("x-broker-call-id", callId);
         long started = System.nanoTime();
         var request = HttpRequest.newBuilder(upstream).timeout(Duration.ofMinutes(30))
@@ -232,7 +254,10 @@ public final class BrokerServer {
             error(exchange, 502, "broker_upstream_unreachable", "OpenAI could not be reached."); return;
         }
         int status = response.statusCode();
-        String upstreamId = response.headers().firstValue("x-request-id").map(v -> v.substring(0, Math.min(200, v.length()))).orElse(null);
+        String upstreamId = response.headers().firstValue("x-request-id")
+                .filter(v -> !adminDirect || (v.matches("[A-Za-z0-9._:-]{1,200}")
+                        && !v.contains(secret) && REDACTOR.text(v).equals(v)))
+                .map(v -> v.substring(0, Math.min(200, v.length()))).orElse(null);
         String contentType = response.headers().firstValue("content-type").orElse("application/json");
         var headers = exchange.getResponseHeaders();
         headers.set("Content-Type", contentType);
@@ -242,7 +267,9 @@ public final class BrokerServer {
             if (status != 200) {
                 byte[] bytes = in.readNBytes(1024 * 1024);
                 // OpenAI does not bill requests it rejects before generating.
-                store.failed(callId, status, elapsed(started), upstreamId, "upstream_http_" + status);
+                if (adminDirect && (status >= 500 || status < 400))
+                    store.unknown(callId, status, elapsed(started), upstreamId, "upstream_http_" + status);
+                else store.failed(callId, status, elapsed(started), upstreamId, "upstream_http_" + status);
                 exchange.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
                 if (bytes.length > 0) exchange.getResponseBody().write(bytes);
                 return;

@@ -52,6 +52,7 @@ final class AdminInput {
     static KeyInput key(JsonNode b, boolean creating) throws Bad {
         String name = text(b.path("name"), "[^\\p{Cntrl}]{1,100}", true, "name");
         String purpose = creating ? text(b.path("purpose"), "[a-z_]{1,30}", true, "purpose") : null;
+        if (BrokerStore.ADMIN_DIRECT.equals(purpose)) throw new Bad("Use the Direct API key issuer");
         String member = creating ? text(b.path("memberId"), "[A-Za-z0-9-]{1,36}", false, "memberId") : null;
         BigDecimal budget = money(b.path("weeklyBudgetUsd"), false, "weeklyBudgetUsd");
         Integer rpm = b.path("rpm").isNull() || b.path("rpm").isMissingNode() ? null : integer(b.path("rpm").asString(""), 1, 10_000, "rpm");

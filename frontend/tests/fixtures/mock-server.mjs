@@ -1191,6 +1191,24 @@ function checkLimits({ weeklyBudgetUsd, rpm, maxOutputTokens, allowedModels, ...
   const unpriced = allowedModels.filter((m) => m !== 'text-embedding-3-small' && !prices.some((p) => p.model === m));
   if (unpriced.length) refuse('No price is set for ' + unpriced.join(', ') + '. Choose priced models.');
 }
+const adminDirectKeys = [{ id: 'admin-direct-demo', name: 'Existing QC key', prefix: 'cudk_preview', active: true,
+  limits: { weeklyBudgetUsd: 25, rpm: 120, maxOutputTokens: 16384, allowedModels: ['gpt-6-luna'] } }];
+get('/admin/direct-api-keys', () => adminDirectKeys);
+post('/admin/direct-api-keys', ({ body }) => {
+  const { name, ...limits } = body;
+  if (typeof name !== 'string' || !name.trim() || name.length > 100)
+    throw Object.assign(new Error('Invalid key name'), { status: 400 });
+  checkLimits(limits);
+  const id = 'admin-direct-' + adminDirectKeys.length;
+  adminDirectKeys.push({ id, name, prefix: 'cudk_preview', active: true, limits });
+  return { key: 'cudk_preview_only_' + id };
+}, 201);
+post('/admin/direct-api-keys/:adminDirectId/revoke', ({ adminDirectId }) => {
+  const key = adminDirectKeys.find(key => key.id === adminDirectId);
+  if (!key) throw Object.assign(new Error('Key not found'), { status: 404 });
+  key.active = false;
+  return null;
+}, 204);
 get('/admin/virtual-key-requests', ({ q }) =>
   reviews
     .filter((r) => r.request.state === (q.state || 'pending'))

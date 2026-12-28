@@ -98,19 +98,19 @@ export default function VirtualKeyReviews() {
   </Panel>;
 }
 
-function LimitsSummary({ limits }: { limits: StoredLimits }) {
+export function LimitsSummary({ limits }: { limits: StoredLimits }) {
   return <>{limits.weeklyBudgetUsd == null ? 'No budget' : money(limits.weeklyBudgetUsd) + ' a week'}<br />
     {limits.rpm == null ? 'No rate limit' : exact(limits.rpm) + ' requests a minute'}<br />
     <span className="cu-muted">up to {exact(limits.maxOutputTokens)} output tokens</span></>;
 }
-function ModelNames({ models }: { models: string[] }) {
+export function ModelNames({ models }: { models: string[] }) {
   const [all, setAll] = useState(false);
   if (!models.length) return <>None</>;
   return <>{(all ? models : models.slice(0, 4)).join(', ')}{models.length > 4 && <> <button type="button" className="cu-link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : `and ${models.length - 4} more`}</button></>}</>;
 }
 
 /** New keys start from keyDefaults and the latest models; an existing key starts from exactly what it has now. */
-function LimitsForm({ title, action, working, stored, busy, error, onSubmit, onCancel }: { title: string; action: string; working: string; stored: StoredLimits | null; busy: boolean; error: string; onSubmit: (limits: Limits) => Promise<void>; onCancel: () => void }) {
+export function LimitsForm({ title, action, working, stored, busy, error, onSubmit, onCancel, extra, invalid = false, requireEmbeddingSelection = false }: { title: string; action: string; working: string; stored: StoredLimits | null; busy: boolean; error: string; onSubmit: (limits: Limits) => Promise<void>; onCancel: () => void; extra?: import('react').ReactNode; invalid?: boolean; requireEmbeddingSelection?: boolean }) {
   const id = useId(), broker = useResource<{ prices: Price[] }>('/admin/broker/state');
   const start = stored ?? DIRECT_KEY_DEFAULTS;
   const [budget, setBudget] = useState(String(start.weeklyBudgetUsd ?? ''));
@@ -122,7 +122,7 @@ function LimitsForm({ title, action, working, stored, busy, error, onSubmit, onC
   const models = priced ? chosen ?? latestModels(prices.map(price => price.model)) : [...new Set(typed.split(',').map(model => model.trim()).filter(Boolean))];
   const problems = broker.loading && !broker.data ? [] : limitProblems({ budget, rpm, maxOutput, models },
     priced ? [...prices, ...EMBEDDING_MODELS].map(price => price.model) : null);
-  const blocked = problems.length > 0 || (broker.loading && !broker.data);
+  const blocked = invalid || problems.length > 0 || (broker.loading && !broker.data);
   const range = ([min, max]: readonly [number, number]) => ({ min, max });
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -131,8 +131,9 @@ function LimitsForm({ title, action, working, stored, busy, error, onSubmit, onC
   }
 
   return <Drawer label={title} title={title} onClose={onCancel}><Notice error>{error}</Notice>
-    <p className="cu-muted">{stored ? 'These are the key’s current limits. Saving applies them to its next call; the member keeps the same key.' : 'Filled in with the usual limits and the latest models. Change them only if this member needs something else.'}</p>
+    <p className="cu-muted">{stored ? 'These are the key’s current limits. Saving applies them to its next call; the member keeps the same key.' : 'Filled in with the usual limits and the latest models. Adjust them for this key if needed.'}</p>
     <form noValidate onSubmit={submit}>
+      {extra}
       <div className="cu-filter-grid">
         <label>Weekly budget (USD)<input autoFocus required disabled={busy} type="number" inputMode="decimal" {...range(DIRECT_KEY_LIMITS.budget)} step="0.01" value={budget} onChange={event => setBudget(event.target.value)} /></label>
         <label>Requests per minute<input required disabled={busy} type="number" {...range(DIRECT_KEY_LIMITS.rpm)} step="1" value={rpm} onChange={event => setRpm(event.target.value)} /></label>
@@ -140,7 +141,7 @@ function LimitsForm({ title, action, working, stored, busy, error, onSubmit, onC
       </div>
       {broker.loading && !broker.data ? <Loading /> : <>
         {broker.error && <div className="cu-notice cu-error" role="alert">Could not load model prices: {broker.error} <button type="button" className="sm" onClick={broker.refresh}>Retry</button></div>}
-        {priced ? <ModelPicker direct prices={prices} values={models} onChange={setChosen} max={DIRECT_KEY_LIMITS.models} disabled={busy} />
+        {priced ? <ModelPicker direct requireEmbeddingSelection={requireEmbeddingSelection} prices={prices} values={models} onChange={setChosen} max={DIRECT_KEY_LIMITS.models} disabled={busy} />
           : <label>Allowed model IDs (comma-separated)<input required disabled={busy} value={typed} onChange={event => setTyped(event.target.value)} /></label>}
       </>}
       <Blocked id={id} problems={problems} />

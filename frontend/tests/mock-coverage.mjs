@@ -128,6 +128,7 @@ try {
     brokerId: 'bk2',
     model: 'gpt-5-mini',
     reviewId: 'v1',
+    adminDirectId: 'admin-direct-demo',
   };
   const limits = { weeklyBudgetUsd: 25, rpm: 120, allowedModels: ['gpt-6-luna'], maxOutputTokens: 16384 };
   const bodies = {
@@ -137,6 +138,7 @@ try {
     '/admin/requests/:requestId/classification': { category: 'review' },
     '/admin/broker/settings': { weeklyCapUsd: 150 },
     '/admin/broker/prices': { model: 'qa-model', inputUsdPerMTok: 1, cachedInputUsdPerMTok: 0, outputUsdPerMTok: 2 },
+    '/admin/direct-api-keys': { name: 'Preview QC', ...limits },
     '/admin/broker/keys': { name: 'QA broker', purpose: 'other' },
     '/admin/broker/keys/:brokerId': { active: false },
     '/admin/openai-api': { weeklyCapUsd: 12 },

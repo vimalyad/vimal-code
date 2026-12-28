@@ -1,6 +1,8 @@
 package dev.subscriptionmeter.web;
 
 import dev.subscriptionmeter.audit.*;
+import dev.subscriptionmeter.broker.BrokerStore;
+import dev.subscriptionmeter.broker.BrokerRequests;
 import dev.subscriptionmeter.deployment.*;
 import dev.subscriptionmeter.domain.*;
 import dev.subscriptionmeter.usage.OpenAIUsageObserver;
@@ -27,8 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RestController
 @RequestMapping("/api/v1")
 public class DirectApiController {
-    private static final int MAX_BODY = 1024 * 1024;
-    private static final Set<String> FIELDS = Set.of("model", "input", "instructions", "max_output_tokens", "stream", "store");
+    private static final int MAX_BODY = BrokerRequests.MAX_DIRECT_BYTES;
     private static final JsonMapper JSON = JsonMapper.builder(JsonFactory.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build())
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
@@ -77,7 +78,7 @@ public class DirectApiController {
     public void embeddings(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setHeader("Cache-Control", "no-store");
         String auth = request.getHeader("Authorization");
-        if (auth == null || !auth.matches("(?i:Bearer) cuvk_[A-Za-z0-9_-]{43}")) {
+        if (auth == null || !auth.matches("(?i:Bearer) (?:cuvk|cudk)_[A-Za-z0-9_-]{43}")) {
             error(response, 401, "invalid_api_key", "Direct API key is invalid or inactive"); return;
         }
         var owner = keys.owner(auth.substring(7));
@@ -89,30 +90,21 @@ public class DirectApiController {
             if (request.getContentLengthLong() > limit) { error(response, 413, "request_too_large", "Request exceeds 8 MiB"); return; }
             byte[] body = request.getInputStream().readNBytes(limit + 1);
             if (body.length > limit) { error(response, 413, "request_too_large", "Request exceeds 8 MiB"); return; }
-            var upstream = HttpRequest.newBuilder(URI.create(broker + "/v1/embeddings"))
+            var upstream = HttpRequest.newBuilder(URI.create(broker + brokerScope(auth.substring(7)) + "/v1/embeddings"))
                     .timeout(Duration.ofSeconds(65)).header("Authorization", auth).header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build();
             new Recording(response).send(request, owner.get(), body, upstream, true);
         } finally { embeddingSlots.release(); }
     }
 
-    private static boolean validBody(byte[] body) {
-        try {
-            var json = JSON.readTree(body);
-            if (json == null || !json.isObject() || !FIELDS.containsAll(json.propertyNames())) return false;
-            return json.path("model").isString() && json.path("input").isString()
-                && (!json.has("instructions") || json.path("instructions").isString())
-                && (!json.has("max_output_tokens") || (json.path("max_output_tokens").isIntegralNumber()
-                        && json.path("max_output_tokens").canConvertToInt() && json.path("max_output_tokens").asInt() > 0))
-                && (!json.has("stream") || json.path("stream").isBoolean())
-                && (!json.has("store") || (json.path("store").isBoolean() && !json.path("store").asBoolean()));
-        } catch (RuntimeException e) { return false; }
+    private static String brokerScope(String token) {
+        return BrokerStore.adminDirectToken(token) ? "/direct" : "";
     }
 
     private void relay(HttpServletRequest request, HttpServletResponse response, boolean post) throws IOException {
         response.setHeader("Cache-Control", "no-store");
         String auth = request.getHeader("Authorization");
-        if (auth == null || !auth.matches("(?i:Bearer) cuvk_[A-Za-z0-9_-]{43}")) {
+        if (auth == null || !auth.matches("(?i:Bearer) (?:cuvk|cudk)_[A-Za-z0-9_-]{43}")) {
             error(response, 401, "invalid_api_key", "A direct virtual API key is required"); return;
         }
         if (request.getQueryString() != null) { error(response, 400, "invalid_request", "Query parameters are not supported"); return; }
@@ -124,8 +116,8 @@ public class DirectApiController {
             if (request.getContentLengthLong() > MAX_BODY) { error(response, 413, "invalid_request", "Request is too large"); return; }
             byte[] body = post ? request.getInputStream().readNBytes(MAX_BODY + 1) : new byte[0];
             if (body.length > MAX_BODY) { error(response, 413, "invalid_request", "Request is too large"); return; }
-            if (post && !validBody(body)) { error(response, 400, "invalid_request", "Only stateless text Responses requests are supported"); return; }
-            var builder = HttpRequest.newBuilder(URI.create(broker + (post ? "/v1/responses" : "/v1/models")))
+            if (post && !BrokerRequests.validDirectBody(body)) { error(response, 400, "invalid_request", "Only stateless text Responses requests are supported"); return; }
+            var builder = HttpRequest.newBuilder(URI.create(broker + brokerScope(token) + (post ? "/v1/responses" : "/v1/models")))
                     .timeout(Duration.ofSeconds(45)).header("Authorization", "Bearer " + token);
             if (post) {
                 builder.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(body));
@@ -210,10 +202,10 @@ public class DirectApiController {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 state = "interrupted";
-                capture.error(e);
+                if (capture != null) capture.error(e);
                 if (!response.isCommitted()) reject(502, "upstream_error", embedding ? "Embeddings request interrupted" : "Broker request interrupted");
             } catch (IOException e) {
-                capture.error(e);
+                if (capture != null) capture.error(e);
                 if (state.equals("disconnected")) throw e;
                 if (response.isCommitted()) { state = "partial"; throw e; }
                 state = "upstream_error";

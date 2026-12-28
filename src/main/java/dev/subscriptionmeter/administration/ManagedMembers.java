@@ -26,14 +26,14 @@ public class ManagedMembers {
                 SELECT m.id,m.name,m.key_prefix,m.active,m.rpm,m.concurrency_limit,m.managed_by_account,
                        EXISTS (SELECT 1 FROM portal_key_requests k JOIN portal_accounts a ON a.id=k.account_id
                                 WHERE k.member_id=m.id AND a.disabled_at IS NOT NULL) AS login_disabled
-                  FROM members m ORDER BY m.created_at
+                  FROM members m WHERE m.admin_direct_owner IS NULL ORDER BY m.created_at
                 """,(r,n)->new DirectoryEntry(r.getString("id"),r.getString("name"),r.getString("key_prefix"),
                 r.getBoolean("active"),r.getInt("rpm"),r.getInt("concurrency_limit"),r.getString("managed_by_account")!=null,
                 actor!=null && actor.equals(r.getString("managed_by_account")),r.getBoolean("login_disabled")));
     }
     public void claim(String id,String actor) {
         if(jdbc.update("""
-                UPDATE members SET managed_by_account=? WHERE id=? AND (managed_by_account IS NULL OR managed_by_account=?)
+                UPDATE members SET managed_by_account=? WHERE id=? AND admin_direct_owner IS NULL AND (managed_by_account IS NULL OR managed_by_account=?)
                 """,actor,id,actor)!=1) throw missing();
     }
     public void release(String id,String actor) {

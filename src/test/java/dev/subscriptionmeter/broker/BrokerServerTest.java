@@ -80,6 +80,69 @@ class BrokerServerTest {
 
     List<Map<String, Object>> calls() { return jdbc.queryForList("SELECT * FROM broker_calls ORDER BY created_at,id"); }
 
+    private BrokerStore.IssuedKey adminDirect(BigDecimal budget, int rpm, List<String> models) {
+        String account = UUID.randomUUID().toString(), member = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO portal_accounts(id,username,display_name,password_hash,role) VALUES(?,?,?,?,'admin')",
+                account, account, "Test admin", "unused");
+        jdbc.update("""
+            INSERT INTO members(id,name,key_hash,key_prefix,active,rpm,concurrency_limit,gateway_key_active,admin_direct_owner)
+            VALUES(?,?,?,'',FALSE,1,1,FALSE,?)
+            """, member, "Admin attribution", member, account);
+        return store.createAdminDirect("Test Direct", member, budget, rpm, models, 100, account);
+    }
+
+    @Test void dedicatedBrokerScopeProtectsBothOperationsAndSharesBounds() throws Exception {
+        var key = adminDirect(BigDecimal.ONE, 2, List.of("gpt-6-luna", "text-embedding-3-small"));
+        upstream.createContext("/v1/embeddings", x -> {
+            try (x) {
+                byte[] bytes = """
+                    {"data":[{"index":0,"embedding":[1]}],"usage":{"prompt_tokens":2,"total_tokens":2}}
+                    """.getBytes(StandardCharsets.UTF_8);
+                x.getRequestBody().readAllBytes();
+                x.sendResponseHeaders(("Bearer " + REAL).equals(x.getRequestHeaders().getFirst("Authorization")) ? 200 : 401, bytes.length);
+                x.getResponseBody().write(bytes);
+            }
+        });
+        String response = """
+            {"model":"gpt-6-luna","input":"hi","max_output_tokens":101}
+            """;
+        String embedding = """
+            {"model":"text-embedding-3-small","input":"hi"}
+            """;
+        assertThat(send("POST", "/v1/responses", key.key(), response).statusCode()).isEqualTo(401);
+        assertThat(send("POST", "/v1/embeddings", key.key(), embedding).statusCode()).isEqualTo(401);
+        assertThat(send("GET", "/v1/models", key.key(), null).statusCode()).isEqualTo(401);
+        assertThat(send("POST", "/direct/v1/responses", createKey(""), response).statusCode()).isEqualTo(401);
+        assertThat(send("POST", "/admin/keys", ADMIN, """
+            {"name":"Invalid","purpose":"admin_direct"}
+            """).statusCode()).isEqualTo(400);
+        assertThat(send("PATCH", "/admin/keys/" + key.id(), ADMIN, """
+            {"name":"Invalid","active":false}
+            """).statusCode()).isEqualTo(404);
+        assertThat(send("GET", "/admin/keys/" + key.id() + "/secret", ADMIN, null).statusCode()).isEqualTo(404);
+        assertThat(send("GET", "/admin/state", ADMIN, null).body()).doesNotContain(key.id(), key.key());
+        assertThat(send("POST", "/direct/v1/responses", key.key(), response.replace("gpt-6-luna", "gpt-5-mini")).statusCode()).isEqualTo(400);
+        assertThat(send("POST", "/direct/v1/responses", key.key(), response.replace("101", "101,\"tools\":[]")).statusCode()).isEqualTo(400);
+        assertThat(send("POST", "/direct/v1/responses", key.key(), response).statusCode()).isEqualTo(200);
+        assertThat(BrokerRequests.JSON.readTree(upstreamBodies.getFirst()).path("max_output_tokens").asInt()).isEqualTo(100);
+        assertThat(send("POST", "/direct/v1/embeddings", key.key(), embedding).statusCode()).isEqualTo(200);
+        var limited = send("POST", "/direct/v1/embeddings", key.key(), embedding);
+        assertThat(limited.statusCode()).isEqualTo(429);
+        assertThat(limited.body()).contains("broker_rate_limited");
+        var another = adminDirect(new BigDecimal("0.01"), 20, List.of("gpt-6-luna"));
+        assertThat(send("POST", "/direct/v1/embeddings", another.key(), embedding).statusCode()).isEqualTo(400);
+        var over = send("POST", "/direct/v1/responses", another.key(), response.replace("hi", "x".repeat(100_000)));
+        assertThat(over.statusCode()).isEqualTo(429);
+        assertThat(over.body()).contains("broker_key_budget_exhausted");
+        store.setCap(BigDecimal.ZERO, "test");
+        assertThat(send("POST", "/direct/v1/responses", another.key(), response).body()).contains("broker_weekly_cap_reached");
+        var identity = store.authenticateAdminDirect(key.key()).orElseThrow();
+        jdbc.update("UPDATE portal_accounts SET role='member' WHERE id=(SELECT admin_direct_owner FROM members WHERE id=?)", identity.memberId());
+        assertThat(store.admit(identity, "gpt-6-luna", false, BigDecimal.ZERO, now).denial()).isEqualTo("invalid_api_key");
+        assertThat(send("GET", "/direct/v1/models", key.key(), null).statusCode()).isEqualTo(401);
+        assertThat(upstreamBodies).hasSize(1);
+    }
+
     @Test void forwardsWithTheRealKeyAndRecordsActualCost() throws Exception {
         String key = createKey("");
         assertThat(key).startsWith("cuvk_");
