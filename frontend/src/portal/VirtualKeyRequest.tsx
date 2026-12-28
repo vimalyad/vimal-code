@@ -7,7 +7,8 @@ import { ApiError, api } from '../shared/api';
 const recordingNotice = <p>Requests and answers made with this key are recorded and visible to administrators.</p>;
 
 type State = 'none' | 'pending' | 'approved_awaiting_provisioning' | 'rejected' | 'active' | 'revoked';
-type Status = { state: State; request: { reason: string } | null };
+type Limits = { weeklyBudgetUsd: number | null; rpm: number | null; allowedModels: string[]; maxOutputTokens: number };
+type Status = { state: State; request: { reason: string } | null; limits?: Limits | null };
 
 const labels: Record<State, string> = {
   none: 'Not requested',
@@ -67,7 +68,7 @@ export default function VirtualKeyRequest() {
     <p role="status">{loading ? 'Loading request status…' : status ? labels[status.state] : 'Request status unavailable'}</p>
     {status?.request && <p className="muted">Your request: {status.request.reason}</p>}
     {error && <p className="error" role="alert">{error}</p>}
-    {!loading && status?.state === 'active' && <>{recordingNotice}<ActiveKey /><EmbeddingUsage revision={revision} /></>}
+    {!loading && status?.state === 'active' && <>{recordingNotice}{status.limits && <KeyLimits limits={status.limits} />}<ActiveKey /><EmbeddingUsage revision={revision} /></>}
     {status?.state === 'revoked' && <p>This virtual key no longer works.</p>}
     {(status?.state === 'none' || status?.state === 'rejected' || status?.state === 'revoked') &&
       <form className="access-request" onSubmit={submit}>
@@ -79,6 +80,15 @@ export default function VirtualKeyRequest() {
         <button disabled={busy || loading || !reason.trim()}>{busy ? 'Submitting…' : status.state === 'none' ? 'Request a virtual key' : 'Submit a new request'}</button>
       </form>}
   </section>;
+}
+
+function KeyLimits({ limits }: { limits: Limits }) {
+  return <section><h3>Your limits</h3><ul>
+    {limits.weeklyBudgetUsd != null && <li>${Number(limits.weeklyBudgetUsd).toFixed(2)} a week, resetting Monday 5:30 AM IST</li>}
+    {limits.rpm != null && <li>{limits.rpm} requests a minute</li>}
+    <li>Up to {limits.maxOutputTokens.toLocaleString('en')} output tokens per response</li>
+    <li>Models: {limits.allowedModels.map((model, index) => <span key={model}>{index > 0 && ', '}<code>{model}</code></span>)}</li>
+  </ul><p className="muted">Need another model or a higher limit? Ask an administrator; your key stays the same.</p></section>;
 }
 
 function ActiveKey() {

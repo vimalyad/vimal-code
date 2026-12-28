@@ -73,11 +73,27 @@ public class VirtualKeyRequestController {
     @PostMapping(path = ADMIN + "/{id}/provision", consumes = MediaType.APPLICATION_JSON_VALUE)
     public Map<String, String> provision(@PathVariable String id, HttpServletRequest request) throws IOException {
         String admin = actor(request);
-        var body = object(request);
+        keys.provision(id, admin, limits(object(request), false), request);
+        return Map.of("state", "active");
+    }
+
+    @PostMapping(path = ADMIN + "/{id}/limits", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public Map<String, String> updateLimits(@PathVariable String id, HttpServletRequest request) throws IOException {
+        actor(request);
+        keys.updateLimits(id, limits(object(request), true), request);
+        return Map.of("state", "active");
+    }
+
+    /** A provisioning form opened before this field existed does not send maxOutputTokens; it keeps the 4096 it was built for. */
+    private static DirectVirtualKeys.Limits limits(JsonNode body, boolean requireMaxOutput) {
+        var maxOutput = body.path("maxOutputTokens");
+        boolean hasMaxOutput = !maxOutput.isMissingNode();
+        if (hasMaxOutput ? !maxOutput.isIntegralNumber() || !maxOutput.canConvertToInt() || maxOutput.asInt()<1 || maxOutput.asInt()>128_000
+                : requireMaxOutput) throw invalid();
         var budget = body.path("weeklyBudgetUsd");
         var rpm = body.path("rpm");
         var models = body.path("allowedModels");
-        if (body.size()!=3 || !budget.isNumber() || !rpm.isIntegralNumber() || !rpm.canConvertToInt()
+        if (body.size()!=(hasMaxOutput ? 4 : 3) || !budget.isNumber() || !rpm.isIntegralNumber() || !rpm.canConvertToInt()
                 || rpm.asInt()<1 || rpm.asInt()>120 || !models.isArray() || models.isEmpty() || models.size()>20) throw invalid();
         var cap = budget.decimalValue();
         if (cap.scale()>2 || cap.compareTo(new java.math.BigDecimal("0.01"))<0 || cap.compareTo(new java.math.BigDecimal("100"))>0) throw invalid();
@@ -86,8 +102,7 @@ public class VirtualKeyRequestController {
             if (!model.isString() || !model.asString().matches("[A-Za-z0-9._:-]{1,100}")) throw invalid();
             allow.add(model.asString());
         }
-        keys.provision(id, admin, cap, rpm.asInt(), List.copyOf(allow), request);
-        return Map.of("state", "active");
+        return new DirectVirtualKeys.Limits(cap, rpm.asInt(), List.copyOf(allow), hasMaxOutput ? maxOutput.asInt() : 4096);
     }
 
     @PostMapping(path = ADMIN + "/{id}/revoke", consumes = MediaType.APPLICATION_JSON_VALUE)

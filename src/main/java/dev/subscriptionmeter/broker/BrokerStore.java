@@ -69,7 +69,7 @@ public final class BrokerStore {
         throw new IllegalArgumentException("Unsupported timestamp");
     }
 
-    private static List<String> models(String raw) {
+    public static List<String> models(String raw) {
         if (raw == null || raw.isBlank()) return List.of();
         return Arrays.stream(raw.split(",")).map(String::strip).filter(s -> !s.isEmpty()).toList();
     }
@@ -93,6 +93,11 @@ public final class BrokerStore {
                 (String) r.get("model"), (BigDecimal) r.get("input_usd_per_mtok"), (BigDecimal) r.get("cached_input_usd_per_mtok"),
                 (BigDecimal) r.get("output_usd_per_mtok"), r.get("long_context_tokens") == null ? null : ((Number) r.get("long_context_tokens")).intValue(),
                 (BigDecimal) r.get("long_input_usd_per_mtok"), (BigDecimal) r.get("long_cached_input_usd_per_mtok"), (BigDecimal) r.get("long_output_usd_per_mtok")));
+    }
+
+    /** Whether a call to this model has a known price: from the price list, or the broker's fixed embeddings rate. */
+    public boolean priced(String model) {
+        return EmbeddingRequests.MODELS.contains(model) || price(model).isPresent();
     }
 
     public static BigDecimal cost(Price p, Usage u) {

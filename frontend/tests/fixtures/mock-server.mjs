@@ -868,8 +868,11 @@ price({
   longCachedInputUsdPerMTok: 0.5,
   longOutputUsdPerMTok: 22.5,
 });
-price({ model: 'gpt-5-mini', inputUsdPerMTok: 0.25, cachedInputUsdPerMTok: 0.025, outputUsdPerMTok: 2 });
-price({ model: 'text-embedding-3-small', inputUsdPerMTok: 0.02, cachedInputUsdPerMTok: 0, outputUsdPerMTok: 0 });
+// The deployed price list. Embeddings are absent there too: the broker prices them itself.
+for (const row of JSON.parse(await readFile(new URL('model-prices.json', import.meta.url), 'utf8')))
+  if (row.model !== 'gpt-5.4') price(row);
+prices.sort((a, b) => a.model.localeCompare(b.model, 'en'));
+const embeddingPrice = { inputUsdPerMTok: 0.02, outputUsdPerMTok: 0 };
 const brokerKeys = [];
 const brokerSecret = (k) => k.prefix + '-preview-only-' + k.id;
 function brokerKey(body) {
@@ -911,7 +914,7 @@ const calls = Array.from({ length: 90 }, (_, i) => {
     summary = i % 3 === 0,
     embedding = i % 6 === 2;
   const model = embedding ? 'text-embedding-3-small' : k.allowedModels[0];
-  const p = prices.find((p) => p.model === model),
+  const p = embedding ? embeddingPrice : prices.find((p) => p.model === model),
     inputTokens = 2000 + i * 79,
     outputTokens = embedding ? 0 : 500 + i * 7;
   const costUsd = (inputTokens * p.inputUsdPerMTok + outputTokens * p.outputUsdPerMTok) / 1e6;
@@ -1021,9 +1024,15 @@ const reviews = ['active', 'pending', 'approved_awaiting_provisioning', 'rejecte
   },
 }));
 const directKey = (memberId) => brokerKeys.findLast((k) => k.memberId === memberId && k.purpose === 'member_direct');
+function keyLimits(memberId) {
+  const k = directKey(memberId);
+  if (!k) return null;
+  const { weeklyBudgetUsd, rpm, allowedModels, maxOutputTokens } = k;
+  return { weeklyBudgetUsd, rpm, allowedModels, maxOutputTokens };
+}
 function virtualStatus({ account }) {
   const request = reviews.find((r) => r.username === account.username)?.request ?? null;
-  return { state: request?.state ?? 'none', request };
+  return { state: request?.state ?? 'none', request, limits: request ? keyLimits(account.member_id) : null };
 }
 get('/portal/api/virtual-key-requests', virtualStatus);
 post(
@@ -1062,11 +1071,40 @@ get('/portal/api/virtual-key-requests/embedding-usage', ({ memberId }) =>
     },
   ),
 );
-get('/admin/virtual-key-requests', ({ q }) => reviews.filter((r) => r.request.state === (q.state || 'pending')));
-for (const action of ['decision', 'provision', 'revoke'])
+// What the server checks: a mock that accepts anything would hide form mistakes.
+function checkLimits({ weeklyBudgetUsd, rpm, maxOutputTokens, allowedModels, ...extra }) {
+  const between = (value, min, max) => typeof value === 'number' && value >= min && value <= max;
+  const refuse = (message) => {
+    throw Object.assign(new Error(message), { status: 400 });
+  };
+  if (
+    Object.keys(extra).length ||
+    !between(weeklyBudgetUsd, 0.01, 100) ||
+    !(Number.isInteger(rpm) && between(rpm, 1, 120)) ||
+    !(Number.isInteger(maxOutputTokens) && between(maxOutputTokens, 1, 128000)) ||
+    !Array.isArray(allowedModels) ||
+    !between(allowedModels.length, 1, 20)
+  )
+    refuse('Invalid form fields');
+  const unpriced = allowedModels.filter((m) => m !== 'text-embedding-3-small' && !prices.some((p) => p.model === m));
+  if (unpriced.length) refuse('No price is set for ' + unpriced.join(', ') + '. Choose priced models.');
+}
+get('/admin/virtual-key-requests', ({ q }) =>
+  reviews
+    .filter((r) => r.request.state === (q.state || 'pending'))
+    .map((r) => ({ ...r, limits: keyLimits(accounts.find((a) => a.username === r.username).member_id) })),
+);
+for (const action of ['decision', 'provision', 'limits', 'revoke'])
   post('/admin/virtual-key-requests/:reviewId/' + action, ({ reviewId, body }) => {
     const { request, username } = reviews.find((r) => r.request.id === reviewId);
     const memberId = accounts.find((a) => a.username === username).member_id;
+    if (action === 'limits') {
+      if (request.state !== 'active') throw Object.assign(new Error('No active key to edit'), { status: 409 });
+      checkLimits(body);
+      Object.assign(directKey(memberId), body);
+      return { state: 'active' };
+    }
+    if (action === 'provision') checkLimits(body);
     request.decidedAt = iso(Date.now());
     if (action === 'decision') {
       request.state = body.approve ? 'approved_awaiting_provisioning' : 'rejected';
