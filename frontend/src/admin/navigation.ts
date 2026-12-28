@@ -1,7 +1,6 @@
 export const usage = [
   ['usage/leaderboard', 'Leaderboard'],
   ['usage/plan-allowance', 'Plan allowance'],
-  ['usage/value', 'Value & categories'],
   ['usage/sessions', 'Sessions'],
   ['usage/metrics', 'Metrics'],
 ] as const;
@@ -76,7 +75,8 @@ const aliases = new Map<string, Page>(
     'usage/by-route': 'overview',
     settings: 'settings/access-requests',
     activity: 'requests',
-    accounting: 'usage/value',
+    accounting: 'usage/leaderboard',
+    'usage/value': 'usage/leaderboard',
     leaderboard: 'usage/leaderboard',
     metrics: 'usage/metrics',
     sessions: 'usage/sessions',

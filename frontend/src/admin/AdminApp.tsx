@@ -16,7 +16,6 @@ const PlanAllowance = lazy(() => import('./QuotaUsage'));
 const AccountSummary = lazy(() => import('./QuotaUsage').then((module) => ({ default: module.AccountSummary })));
 const Metrics = lazy(() => import('./Metrics'));
 const RequestExplorer = lazy(() => import('./RequestExplorer'));
-const Accounting = lazy(() => import('./Accounting'));
 const Operations = lazy(() => import('./Operations'));
 const Connectors = lazy(() => import('./Connectors'));
 const Profiles = lazy(() => import('./Profiles'));
@@ -35,7 +34,7 @@ const Routing = lazy(() => import('./Routing'));
 /** Downloads the main tabs and charts while the browser is idle, so opening them needs only their data. */
 function preloadTabs() {
   const load = () => void Promise.allSettled([import('../shared/UsageWorkspace'), import('../shared/charts/TimeLines'), import('./QuotaUsage'),
-    import('./Accounting'), import('./Metrics'), import('./MyKeys'), import('./Management'), import('./RequestExplorer')]);
+    import('./Metrics'), import('./MyKeys'), import('./Management'), import('./RequestExplorer')]);
   if ('requestIdleCallback' in window) requestIdleCallback(load, { timeout: 4000 }); else setTimeout(load, 1500);
 }
 const OpenAIApi = lazy(() => import('./Sessions').then((module) => ({ default: module.OpenAIApi })));
@@ -102,8 +101,6 @@ function Content({ page, item, user, onUser }: { page: Page; item: string; user:
       return <Sessions />;
     case 'usage/metrics':
       return <Metrics />;
-    case 'usage/value':
-      return <Accounting />;
     case 'usage/plan-allowance':
       return <PlanAllowance />;
     case 'settings/access-requests':

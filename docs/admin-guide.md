@@ -68,7 +68,7 @@ Use the six tabs across the top of the admin console. **Overview**, **Usage**, *
 | --- | --- |
 | Overview | Check team activity by route, plus each account’s limit and weekly reset. |
 | Requests | Search requests, inspect captures and events, download JSON, and correct work categories. |
-| Usage | Choose **Leaderboard**, **Plan allowance**, **Value & categories**, **Sessions**, or **Metrics**. Select a member or category in a report to inspect matching requests. |
+| Usage | Choose **Leaderboard**, **Plan allowance**, **Sessions**, or **Metrics**. Use **Requests** to inspect and filter individual requests. |
 | Members | See who has access and how much they use. Select a member for their keys, profiles and requests. |
 | Profiles | Pick a profile to see the accounts it can reach and every key that uses it. |
 | Settings | Choose a section in the sidebar or open **Settings section** on smaller screens. Editors open in a side panel; closing it returns to the list. |
@@ -215,7 +215,7 @@ Credential redaction is best effort. Known authentication fields and common secr
 
 Select a row to open the request beside the list. The arrow buttons move to the newer or older request on the page and Escape closes the panel. The metadata summary loads first. Conversation, Response and Headers load only when selected; each section is pinned to the summary’s capture timestamp without losing sub-millisecond precision. If a section fails to load, refresh the detail before concluding it was empty. **Conversation** and **Response** show readable messages, newest last; **Raw JSON** shows the capture itself. A streamed answer is rebuilt from its stored events, and the Events tab keeps the originals. Events and Usage & category remain separately loaded. Download JSON retains the existing full retained-capture export.
 
-**By member & model** and **Gateway access** are separate views that load on demand. Each states its own rolling window; they do not use custom search dates or detailed filters. Gateway request IDs link directly to inspection, but an admission rejection may have no corresponding captured request. Closing detail returns keyboard focus to its opening control when it remains on the page.
+Closing detail returns keyboard focus to its opening control when it remains on the page.
 
 ## One-time terminal setup
 
@@ -275,9 +275,7 @@ Searching for a member leaves the all-member denominator unchanged. Select an ac
 
 The background checker starts after two minutes and normally runs every ten minutes. If an enabled Claude or Codex account has no trusted five-hour or weekly reading, or the latest is over an hour old, it can send a small model request to read the response headers. This uses some subscription allowance. Checks can repeat while readings are missing. Paid broker deployments are excluded. Refreshing the console only reads saved observations.
 
-## Historical shares, value and work categories
-
-**Value & categories** covers the last 1, 7, 30 or 90 days, with member and provider filters. Compare value, tokens or requests over time, by member and by category. Shares use the selected cohort as denominator. Selecting one member can therefore show 100% of that selected cohort. The quota-card search works differently and preserves all-member shares.
+## API-equivalent value and work categories
 
 **Known API-equivalent value** estimates what observed usage would cost under a recorded API pricing version. It is not the subscription invoice, an incremental provider charge, a guaranteed saving or an exact quota measure. Pricing coverage distinguishes priced, partly priced and unpriced requests. Missing components are excluded from known subtotals; absence of price or usage does not imply zero cost. Detail preserves the original assessment's price version rather than silently repricing history.
 
