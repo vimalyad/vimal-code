@@ -1,9 +1,11 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { api, type User } from './api';
 
-/** Non-blocking reminder for existing accounts that have not added an email. */
+/** Dashboard shortcut, with a reminder only when no email is saved. */
 export function EmailReminder({ user, href }: { user: User; href: string }) {
-  if (user.email?.trim()) return null;
+  if (user.email?.trim()) return <div className="cu-bar" style={{ marginBottom: 16 }}>
+    <a href={href}>Change email</a>
+  </div>;
   return <section className="email-reminder" aria-label="Add an email to your account">
     <div><strong>Add an email to your account</strong><p>You’ll be able to sign in with your email instead of remembering your username.</p></div>
     <a href={href}>Add email</a>
