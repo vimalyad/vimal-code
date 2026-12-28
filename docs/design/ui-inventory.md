@@ -118,8 +118,7 @@
   - "Show/Hide recent member usage": table "Usage by member" with Member/model, State, Requests, Input, Output, Cache write, Cache read. Endpoint: `GET /admin/analytics?days=`.
   - "Show/Hide recent gateway access": latest 50 attempts with Time, Request ID (button that opens detail), Method/path, Status, Duration. Endpoint: `GET /admin/access?days=`.
 - **Request detail** (section that receives focus on open; focus returns to the trigger on close):
-  - Buttons: "Refresh detail", "Download JSON", "Close detail".
-    - Download JSON first calls `getSession`, then clicks an anchor to `/admin/requests/{id}/export`.
+  - Controls: "Newer request", "Older request", "Refresh" (accessible name "Refresh detail"), and "Close panel". Section buttons wrap on narrow screens.
   - Shows the id in monospace and the capture-status notice (7 captureMessages).
   - Tabs (Segments): Summary / Session summary / Conversation / Response / Events / Headers / "Usage & category".
     - **Summary**: facts list (Member, Started, Requested model, Routed model, Provider/account, Outcome, Duration, First response byte, Input/Output/Cache write/Cache read tokens), error notice, and an "All request metadata" JSON details.
