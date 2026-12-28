@@ -80,7 +80,10 @@ public final class KafkaAuditSafetyGuard implements AuditGate, AutoCloseable {
         long limit=waitUntil(patience);
         try{
             while(waitable()&&limit-System.nanoTime()>0){
+                long slept=System.nanoTime();
                 Thread.sleep(WAIT_STEP_MILLIS); // outside the monitor, so probes and other callers proceed
+                long frozen=System.nanoTime()-slept-TimeUnit.MILLISECONDS.toNanos(WAIT_STEP_MILLIS);
+                if(frozen>TimeUnit.MILLISECONDS.toNanos(500))limit+=frozen; // probes stood still too; do not count it
                 if(attempt.getAsBoolean())return true;
             }
         }catch(InterruptedException e){Thread.currentThread().interrupt();}
@@ -90,7 +93,7 @@ public final class KafkaAuditSafetyGuard implements AuditGate, AutoCloseable {
     /** The end of the wait shared by everyone refused since the last good probe. */
     private synchronized long waitUntil(Duration patience){
         long now=System.nanoTime();
-        if(!outage){outage=true;outageAt=now;LOG.warn("Audit admission waiting for a fresh broker check: {}",describe());}
+        if(!outage){outage=true;outageAt=now;LOG.warn("Audit admission waiting: {}",describe());}
         return outageAt+patience.toNanos();
     }
     /** For logs: why the guard refuses, and how old its last good probe is. */

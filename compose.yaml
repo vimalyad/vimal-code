@@ -62,7 +62,7 @@ services:
     ports: ["127.0.0.1:8180:8180"]
     depends_on:
       timescaledb: {condition: service_healthy}
-    mem_limit: 2g
+    mem_limit: 3g
     stop_grace_period: 370s
   prometheus:
     image: prom/prometheus:v3.5.0

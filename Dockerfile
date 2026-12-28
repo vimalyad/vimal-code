@@ -20,5 +20,6 @@ COPY target/subscription-meter-0.1.0.jar /app/app.jar
 USER 10001:10001
 EXPOSE 8180
 # G1 is explicit: in a small container Java picks the serial collector, whose full collections stopped every stream for
-# seconds. Request bodies are often over 1 MB, so regions are 8 MB to keep them out of G1's humongous-object path.
-ENTRYPOINT ["java", "-XX:+UseG1GC", "-XX:G1HeapRegionSize=8m", "-XX:MaxRAMPercentage=60", "-jar", "/app/app.jar"]
+# seconds. Request bodies are often near 1 MB; 8 MB regions keep most of them out of G1's large-object path. The heap is
+# 40% of a 3 GiB container: load tests needed about 500 MB outside it.
+ENTRYPOINT ["java", "-XX:+UseG1GC", "-XX:G1HeapRegionSize=8m", "-XX:MaxRAMPercentage=40", "-jar", "/app/app.jar"]

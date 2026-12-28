@@ -63,6 +63,20 @@ class AuditGuardWaitTest {
             assertThat(millis(()->assertThat(guard.awaitReady(patience)).isFalse())).isGreaterThan(500);
         }
     }
+    @Test void manyWritersShareOneWaitAndAllRecover()throws Exception{
+        try(var guard=guard();var threads=Executors.newVirtualThreadPerTaskExecutor()){
+            guard.passed(Duration.ofSeconds(3));
+            var results=new ArrayList<Future<Boolean>>();
+            for(int i=0;i<200;i++)results.add(threads.submit(()->guard.awaitReserve(1024,WAIT)));
+            later(300,()->guard.passed(Duration.ZERO));
+            for(var result:results)assertThat(result.get(4,TimeUnit.SECONDS)).isTrue();
+            guard.failed(Reason.DEPENDENCY_UNAVAILABLE);results.clear();
+            long started=System.nanoTime();
+            for(int i=0;i<200;i++)results.add(threads.submit(()->guard.awaitReserve(1024,Duration.ofMillis(600))));
+            for(var result:results)assertThat(result.get(4,TimeUnit.SECONDS)).isFalse();
+            assertThat((System.nanoTime()-started)/1_000_000).isLessThan(2500);
+        }
+    }
     @Test void oversizedWritesAreRefusedWithoutWaiting(){
         try(var guard=guard()){
             guard.passed(Duration.ZERO);

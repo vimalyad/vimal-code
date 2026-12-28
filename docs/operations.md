@@ -360,4 +360,4 @@ sudo docker update --cpus 2 subscription-meter-audit-kafka-1
 
 ## Audit admission pauses
 
-The gateway refuses writes when its last broker check is over two seconds old. After a pause it waits for a fresh check: up to two seconds for a new request and five for a record already in progress, counted once per outage. It never uses the old check. A measured problem (disk, backlog, retention, stalled worker) refuses at once. The log shows `Audit admission waiting for a fresh broker check` with the reason, then `Audit admission resumed`. `Final audit write failed` now includes the cause.
+The gateway refuses writes when its last broker check is over two seconds old. After a pause it waits for a fresh check: up to two seconds for a new request and five for a record already in progress, counted once per outage. It never uses the old check. A measured problem (disk, backlog, retention, stalled worker) refuses at once. The log shows `Audit admission waiting` with the reason, then `Audit admission resumed`. `Final audit write failed` now includes the cause.
