@@ -14,7 +14,6 @@ async (page) => {
     ['Usage', '/admin/usage-overview'],
     ['Usage', '/admin/usage-overview', 'Leaderboard'],
     ['Usage', '/admin/quota-usage?', 'Plan allowance'],
-    ['Usage', '/admin/accounting?', 'Value & categories'],
     ['Usage', '/admin/sessions?', 'Sessions'],
     ['Usage', '/admin/metrics?', 'Metrics'],
     ['Members', '/admin/members'],

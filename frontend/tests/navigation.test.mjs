@@ -6,7 +6,8 @@ test('old bookmarks and bare hashes lead to reachable canonical destinations', (
   const old = {
     overview: 'overview',
     activity: 'requests',
-    accounting: 'usage/value',
+    accounting: 'usage/leaderboard',
+    'usage/value': 'usage/leaderboard',
     leaderboard: 'usage/leaderboard',
     metrics: 'usage/metrics',
     sessions: 'usage/sessions',
