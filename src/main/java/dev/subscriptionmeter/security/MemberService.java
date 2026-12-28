@@ -22,9 +22,13 @@ public class MemberService {
         @Override public String toString() { return "IssuedGatewayKey[id=" + gatewayKey.id() + "]"; }
     }
     public IssuedKey create(String name, int rpm, int concurrency) {
+        return create(name, rpm, concurrency, "default");
+    }
+    public IssuedKey create(String name, int rpm, int concurrency, String profileId) {
         String key = newKey();
         Member m = new Member(UUID.randomUUID().toString(), name, prefix(key), true, rpm, concurrency);
-        members.add(m, hash(key), vault.seal(m.id(), key));
+        if (!members.add(m, hash(key), vault.seal(m.id(), key), profileId))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose an active profile");
         return new IssuedKey(authenticate(key), key);
     }
     public Member authenticate(String key) {

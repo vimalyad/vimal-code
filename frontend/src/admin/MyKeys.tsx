@@ -4,6 +4,7 @@ import InvestigationRegion from './InvestigationRegion';
 import { link } from './navigation';
 import { limits, type Profile, type ProfileKey } from './Profiles';
 import { ago, Avatar, Meter, Strip, usageTone } from './parts';
+import { nextNumberedName } from '../shared/formDefaults';
 import { Figure, short as shortCount } from '../shared/Figure';
 import './investigation.css';
 import { useState } from 'react';
@@ -112,7 +113,7 @@ function MemberKeys({ member, refresh, loading }: { member: Member; refresh: () 
       {member.accounts.length === 0 && <span className="cu-muted">No linked portal login</span>}
       {member.accounts.map(account => <span key={account.id}>@{account.username} · {account.disabled ? 'Login disabled' : 'Login enabled'}</span>)}
       <span>{active} of 5 keys active</span>
-      <button disabled={locked || !member.active || active >= 5} onClick={() => setEdit({ label: '' })}>Create key</button>
+      <button disabled={locked || !member.active || active >= 5} onClick={() => setEdit({ label: nextNumberedName('Key', member.keys.map(key => key.label)) })}>Create key</button>
       {!member.active ? <span className="cu-muted">Restore this member’s access to create keys.</span> : active >= 5 && <span className="cu-muted">Revoke a key before creating another.</span>}
     </div>
     <Notice error>{mutation.error}</Notice>

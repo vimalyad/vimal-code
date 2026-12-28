@@ -38,12 +38,13 @@ public class AdminController {
         this.members = members; this.analytics = analytics; this.mode = mode; this.tokenFile = tokenFile;this.jdbc=jdbc;this.audit=audit;this.actionAudit=actionAudit;
     }
     public record NewMember(@NotBlank @Size(max=100) String name, @Min(1) @Max(600) Integer rpm,
-                            @Min(1) @Max(20) Integer concurrency) {}
+                            @Min(1) @Max(20) Integer concurrency, @Size(max=36) String profileId) {}
     @PostMapping("/members") @ResponseStatus(HttpStatus.CREATED)
     @Transactional
     public MemberService.IssuedKey create(@Valid @RequestBody NewMember body,HttpServletRequest request) {
-        var issued=members.create(body.name().strip(), Objects.requireNonNullElse(body.rpm(),120), Objects.requireNonNullElse(body.concurrency(),10));
-        actionAudit.record(request,"member.create",issued.member().id(),Map.of("profileId","default"));
+        String profileId = Objects.requireNonNullElse(body.profileId(), "default");
+        var issued=members.create(body.name().strip(), Objects.requireNonNullElse(body.rpm(),120), Objects.requireNonNullElse(body.concurrency(),10), profileId);
+        actionAudit.record(request,"member.create",issued.member().id(),Map.of("profileId",profileId));
         return issued;
     }
     @GetMapping("/members") public List<ManagedMembers.DirectoryEntry> list(HttpServletRequest request) {

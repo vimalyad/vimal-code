@@ -111,13 +111,13 @@ function metadata(key) {
   const { name, rpm, concurrency } = find(profiles, key.profileId);
   return { ...key, rpm, concurrency, profileName: name };
 }
-function addMember({ name, rpm = 120, concurrency = 10 }, managed = false) {
+function addMember({ name, rpm = 120, concurrency = 10, profileId }, managed = false) {
   const id = 'm' + members.length;
   keys.set(id, []);
   const {
     gatewayKey: { keyPrefix },
     key,
-  } = issue(id, 'Personal', managed ? 'admin' : 'default', true);
+  } = issue(id, 'Personal', profileId ?? (managed ? 'admin' : 'default'), true);
   const member = { id, name, keyPrefix, active: true, rpm, concurrency };
   members.push({ ...member, managed, managedByMe: managed, loginDisabled: false });
   return { member, key };
@@ -275,7 +275,12 @@ post('/admin/accounts/:accountId/temporary-password', ({ accountId }) => {
   return { temporaryPassword, expiresAt };
 });
 get('/admin/members', () => members);
-post('/admin/members', ({ body }) => addMember(body), 201);
+post('/admin/members', ({ body }) => {
+  if (!profiles.some(p => p.id === (body.profileId ?? 'default') && !p.archivedAt))
+    throw Object.assign(new Error('Choose an active profile'), { status: 400 });
+  const result = addMember(body);
+  return result;
+}, 201);
 get('/admin/members/:memberId/key', ({ memberId }) => ({ key: secret(keys.get(memberId)[0]) }));
 del('/admin/members/:memberId', ({ memberId }) => {
   revoke(memberId);

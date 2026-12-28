@@ -1,3 +1,4 @@
+import { nextNumberedName } from '../shared/formDefaults';
 import { Figure } from '../shared/Figure';
 import { whileIssuingKey } from '../shared/keyNavigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -159,7 +160,7 @@ export default function GatewayKeys({ legacyToken, revision, onLegacyTokenChange
         <summary>Show original key</summary>
         {showLegacy && <><p>Paste this key at the setup command’s hidden prompt. Keep it private.</p><pre tabIndex={0} aria-label="Original gateway key">{legacyToken}</pre><button type="button" onClick={() => copy(legacyToken)}>Copy original key</button></>}
       </details> : <p className="muted">Your original key can’t be revealed. Rotate it to get a replacement.</p>)}
-      {activeCount < limit && !edit && !confirm && <button type="button" disabled={busy || loading || !!issued} onClick={() => setEdit({ label: '' })}>Create key</button>}
+      {activeCount < limit && !edit && !confirm && <button type="button" disabled={busy || loading || !!issued} onClick={() => setEdit({ label: nextNumberedName('Key', data.keys.map(key => key.label)) })}>Create key</button>}
       {activeCount >= limit && <p className="muted">Revoke an active key before creating another.</p>}
     </>}
     {edit && <form className="gateway-key-form" onSubmit={save}>
