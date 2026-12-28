@@ -119,7 +119,7 @@ export function MultiSelect({ label, values, onChange, items, emptyLabel = 'None
     {open && <div id={id} role="group" aria-labelledby={id + '-label'} className="cu-select-menu cu-multi-menu">
       <input type="search" autoFocus aria-label={'Search ' + label} placeholder="Search" value={filter} onChange={event => setFilter(event.target.value)} />
       <div className="cu-bar cu-multi-actions"><span className="cu-muted">{figure(values.length)} selected</span><button type="button" className="cu-link" disabled={!values.length} onClick={() => onChange([])}>Clear</button></div>
-      {visible.length ? visible.map(item => <label key={item.value} className="cu-multi-option"><input type="checkbox" checked={values.includes(item.value)} onChange={() => toggle(item.value)} /><span>{item.label}{item.note && <span className="cu-muted"> · {item.note}</span>}</span></label>) : <p className="cu-muted">No matching models.</p>}
+      {visible.length ? visible.map(item => <label key={item.value} className="cu-multi-option"><input type="checkbox" checked={values.includes(item.value)} onChange={() => toggle(item.value)} /><span>{item.label}{item.note && <span className="cu-muted"> · {item.note}</span>}</span></label>) : <p className="cu-muted">{items.length ? 'No matches.' : 'Nothing to choose from yet.'}</p>}
     </div>}
   </div></div>;
 }

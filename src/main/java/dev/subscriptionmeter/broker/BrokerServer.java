@@ -350,8 +350,10 @@ public final class BrokerServer {
             }
             if (method.equals("PUT") && path.equals("/admin/prices")) {
                 var price = AdminInput.price(body);
+                if (!AdminInput.mentionsLongContext(body)) price = store.price(price.model()).map(price::withLongContextOf).orElse(price);
                 store.setPrice(price, actor);
-                store.log(actor, "broker.price.update", price.model(), Map.of("inputUsdPerMTok", price.input(), "cachedInputUsdPerMTok", price.cachedInput(), "outputUsdPerMTok", price.output()));
+                store.log(actor, "broker.price.update", price.model(), Map.of("inputUsdPerMTok", price.input(), "cachedInputUsdPerMTok", price.cachedInput(), "outputUsdPerMTok", price.output(),
+                        "longContext", price.longContextTokens() == null ? "none" : "above " + price.longContextTokens() + ": " + price.longInput() + " / " + price.longCachedInput() + " / " + price.longOutput()));
                 json(exchange, 200, Map.of("updated", true)); return;
             }
             if (method.equals("DELETE") && path.startsWith("/admin/prices/")) {

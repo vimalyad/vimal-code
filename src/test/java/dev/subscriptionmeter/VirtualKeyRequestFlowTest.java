@@ -297,6 +297,63 @@ class VirtualKeyRequestFlowTest {
         assertThat(read(MEMBER, member).path("state").asString()).isEqualTo("revoked");
     }
 
+    @Test void editsLimitsInPlaceWithTheSameChecksAsProvisioning() throws Exception {
+        Login member = login("member"), admin = login("admin");
+        String id = submit(member, "Edit me").path("request").path("id").asString(), memberId = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO members(id,name,key_hash,key_prefix,rpm,concurrency_limit) VALUES(?,?,?,?,60,2)", memberId, "Test", memberId, "sm_test");
+        jdbc.update("INSERT INTO portal_key_requests(id,account_id,state,reason,member_id) VALUES(?,?,'active','test',?)", UUID.randomUUID().toString(), member.id(), memberId);
+        String provision = ADMIN + "/" + id + "/provision", edit = ADMIN + "/" + id + "/limits";
+        String valid = "{\"weeklyBudgetUsd\":2.50,\"rpm\":9,\"allowedModels\":[\"gpt-6-luna\",\"text-embedding-3-small\"],\"maxOutputTokens\":16384}";
+        assertThat(read(MEMBER, member).path("limits").isNull()).isTrue();
+        mvc.perform(write(edit, admin, valid)).andExpect(status().isConflict());
+        // A form from before max output tokens existed still works and keeps its old limit.
+        mvc.perform(write(provision, admin, "{\"weeklyBudgetUsd\":1,\"rpm\":5,\"allowedModels\":[\"gpt-6-luna\"]}")).andExpect(status().isOk());
+        assertThat(read(MEMBER, member).path("limits").path("maxOutputTokens").asInt()).isEqualTo(4096);
+        String keyPath = MEMBER + "/key", secret = read(keyPath, member).path("key").asString();
+        jdbc.update("UPDATE broker_keys SET expires_at=? WHERE member_id=?", java.sql.Timestamp.valueOf("2099-01-01 00:00:00"), memberId);
+        var before = jdbc.queryForMap("SELECT id,name,key_hash,key_sealed,expires_at,created_by FROM broker_keys WHERE member_id=?", memberId);
+
+        mvc.perform(write(edit, member, valid)).andExpect(status().isForbidden());
+        mvc.perform(post(edit).servletPath(edit).cookie(admin.cookie()).header("X-Portal-Request", "1")
+                .contentType("application/json").content(valid)).andExpect(status().isForbidden());
+        String tooMany = "[" + "\"gpt-6-luna\",".repeat(20) + "\"gpt-6-luna\"]";
+        for (String body : List.of("{}", valid.replace("2.50", "0"), valid.replace("2.50", "100.01"), valid.replace("2.50", "1.001"),
+                valid.replace("2.50", "\"2\""), valid.replace(":9", ":0"), valid.replace(":9", ":121"), valid.replace("16384", "0"),
+                valid.replace("16384", "128001"), valid.replace(",\"maxOutputTokens\":16384", ""), valid.replace("}", ",\"active\":true}"),
+                valid.replace("[\"gpt-6-luna\",\"text-embedding-3-small\"]", "[]"), valid.replace("[\"gpt-6-luna\",\"text-embedding-3-small\"]", tooMany),
+                valid.replace("gpt-6-luna", "gpt-6-luna,o3"), valid.replace("gpt-6-luna", "unpriced-model"),
+                valid.replace("text-embedding-3-small", "text-embedding-3-large")))
+            mvc.perform(write(edit, admin, body)).andExpect(status().isBadRequest());
+        assertThat(read(MEMBER, member).path("limits").path("rpm").asInt()).isEqualTo(5);
+
+        mvc.perform(write(edit, admin, valid)).andExpect(status().isOk());
+        assertThat(jdbc.queryForMap("SELECT id,name,key_hash,key_sealed,expires_at,created_by FROM broker_keys WHERE member_id=?", memberId)).isEqualTo(before);
+        assertThat(read(keyPath, member).path("key").asString()).isEqualTo(secret);
+        var stored = JSON.readTree(mvc.perform(get(ADMIN).servletPath(ADMIN).cookie(admin.cookie()).param("state", "active"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get(0).path("limits");
+        assertThat(stored).isEqualTo(read(MEMBER, member).path("limits"));
+        assertThat(stored.path("weeklyBudgetUsd").asDouble()).isEqualTo(2.5);
+        assertThat(stored.path("rpm").asInt()).isEqualTo(9);
+        assertThat(stored.path("maxOutputTokens").asInt()).isEqualTo(16384);
+        assertThat(stored.path("allowedModels").toString()).isEqualTo("[\"gpt-6-luna\",\"text-embedding-3-small\"]");
+        var log = jdbc.queryForMap("SELECT actor_id,details_json FROM admin_action_log WHERE target_id=? AND action='virtual_key_request.update_limits'", id);
+        assertThat(log.get("actor_id")).isEqualTo(admin.id());
+        var details = JSON.readTree((String) log.get("details_json"));
+        assertThat(details.path("rpm").asInt()).isEqualTo(9);
+        assertThat(details.path("previous").path("rpm").asInt()).isEqualTo(5);
+
+        // Listing the embeddings model does not open the Responses route to it: that still needs a price row.
+        var store = new dev.subscriptionmeter.broker.BrokerStore(jdbc, () -> java.util.Optional.of(BOOTSTRAP));
+        assertThat(store.price("text-embedding-3-small")).isEmpty();
+        assertThat(store.priced("text-embedding-3-large")).isFalse();
+
+        jdbc.update("UPDATE members SET active=FALSE WHERE id=?", memberId);
+        mvc.perform(write(edit, admin, valid)).andExpect(status().isConflict());
+        jdbc.update("UPDATE members SET active=TRUE WHERE id=?", memberId);
+        mvc.perform(write(ADMIN + "/" + id + "/revoke", admin, "{}")).andExpect(status().isOk());
+        mvc.perform(write(edit, admin, valid)).andExpect(status().isConflict());
+    }
+
     private Account account(String role) {
         String id = UUID.randomUUID().toString();
         var account = new Account(id, "test-" + id.replace("-", ""), "Virtual Key Tester", "unused test password hash", role);

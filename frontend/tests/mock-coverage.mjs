@@ -29,7 +29,7 @@ const dynamic = [
   ],
   [
     'POST',
-    '/portal/api/login /portal/api/register /portal/api/password/forgot /portal/api/password/complete /portal/api/account/password /portal/api/account/email /admin/password-resets/x/dismiss /admin/accounts/x/temporary-password /admin/api/managed-members/x /admin/api/portal-accounts/x/enable /admin/api/portal-accounts/x/disable /admin/key-requests/x/decision /admin/key-requests/x/revoke /admin/api/profiles/x/assign /admin/api/profiles/x/archive /admin/api/profiles/x/duplicate /admin/routing/deployments/x /admin/virtual-key-requests/x/decision /admin/virtual-key-requests/x/provision /admin/virtual-key-requests/x/revoke',
+    '/portal/api/login /portal/api/register /portal/api/password/forgot /portal/api/password/complete /portal/api/account/password /portal/api/account/email /admin/password-resets/x/dismiss /admin/accounts/x/temporary-password /admin/api/managed-members/x /admin/api/portal-accounts/x/enable /admin/api/portal-accounts/x/disable /admin/key-requests/x/decision /admin/key-requests/x/revoke /admin/api/profiles/x/assign /admin/api/profiles/x/archive /admin/api/profiles/x/duplicate /admin/routing/deployments/x /admin/virtual-key-requests/x/decision /admin/virtual-key-requests/x/provision /admin/virtual-key-requests/x/limits /admin/virtual-key-requests/x/revoke',
   ],
   ['PUT', '/admin/accounts/x/email /admin/api/connectors/x /admin/api/keys/x/y/profile /admin/api/profiles/x /admin/routing/deployments/x'],
   ['PATCH', '/admin/requests/x/classification /admin/broker/keys/x'],
@@ -129,6 +129,7 @@ try {
     model: 'gpt-5-mini',
     reviewId: 'v1',
   };
+  const limits = { weeklyBudgetUsd: 25, rpm: 120, allowedModels: ['gpt-6-luna'], maxOutputTokens: 16384 };
   const bodies = {
     '/admin/api/connectors/:connectorId': { enabled: false },
     '/admin/api/profiles/:profileId/assign': { keys: [{ memberId: 'm3', keyId: 'm3' }] },
@@ -147,6 +148,8 @@ try {
     '/portal/api/key-requests': { reason: 'QA access' },
     '/portal/api/password/complete': { newPassword: 'a new preview password' },
     '/portal/api/virtual-key-requests': { reason: 'QA embeddings' },
+    '/admin/virtual-key-requests/:reviewId/provision': limits,
+    '/admin/virtual-key-requests/:reviewId/limits': { ...limits, rpm: 30 },
   };
   const read = async (path) => JSON.parse(await request(path));
   const overview = await read('/admin/usage-overview');

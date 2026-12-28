@@ -103,3 +103,22 @@ button.cu-badge { background: none; padding-block: 0; min-height: 0; }
 .cu-checks { list-style: none; margin: 16px 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); } .cu-checks li { display: grid; grid-template-columns: 130px 1fr auto; gap: 14px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); } .cu-checks li:last-child { border: 0; } .cu-checks h2 { margin: 0; font-size: 14px; } .cu-checks p { margin: 2px 0 0; font-size: 12px; } .cu-checks strong { font-size: 18px; text-align: right; } .cu-checks small { font-size: 12px; font-weight: 400; color: var(--fg-muted); } .cu-checks .pill { justify-self: start; }
 @media (max-width: 760px) { .cu-checks li { grid-template-columns: 1fr auto; } .cu-checks li > div { grid-column: 1 / -1; grid-row: 2; } .cu-timeline li { grid-template-columns: auto 1fr; } .cu-timeline time { grid-column: 2; } }
 @media (min-width: 1050px) { .cu-table-hint { display: none; } }
+/* Dropdown buttons fill their row; the actions above a multi-choice list must not. */
+.cu-multi-actions { flex-wrap: nowrap; justify-content: space-between; margin-block: 6px; } .cu-multi-actions .cu-link { width: auto; }
+/* Model picker */
+.mp { margin-bottom: 16px; } .mp legend { padding: 0; }
+.mp-head { margin: 4px 0; font-size: 13px; } .mp-head strong { margin-right: auto; }
+.mp-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; padding: 0; } .mp-chips li { display: inline-flex; align-items: center; padding-left: 10px; border: 1px solid var(--accent); border-radius: 999px; background: var(--accent-bg); font-size: 13px; }
+.mp-chips button { min-height: 28px; min-width: 28px; padding: 0 8px; border: 0; background: none; color: var(--fg-muted); font-size: 11px; } .mp-chips em { font-style: normal; }
+.mp-list { max-height: 340px; overflow-y: auto; overscroll-behavior: contain; margin: 8px 0; border: 1px solid var(--border); border-radius: var(--radius); } .mp-list > div + div { border-top: 1px solid var(--border); } .mp-list p { margin: 0; padding: 4px 12px 8px; }
+.mp-group { display: flex; gap: 8px; justify-content: flex-start; width: 100%; padding: 8px 12px; border: 0; border-radius: 0; background: var(--bg-subtle); color: var(--fg-muted); font-size: 12px; font-weight: 600; }
+.mp-list label { display: flex; align-items: center; gap: 10px; padding: 6px 12px; font-weight: 400; cursor: pointer; } .mp-list label:hover { background: var(--bg-subtle); } .mp-list label input { margin: 0; } .mp-list small { margin-left: auto; text-align: right; color: var(--fg-muted); font-size: 12px; }
+.mp-blocked p { margin: 0 0 6px; color: var(--serious); font-size: 13px; } .mp-blocked p::before { content: '⚠ '; }
+.mp-scope { margin-bottom: 16px; } .mp-scope p { margin: 8px 0 0; }
+.bk-strip .rq-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 24px; }
+@media (max-width: 760px) {
+  .mp-list label { min-height: 44px; } .mp-chips button { min-height: 36px; min-width: 36px; }
+  .bk-strip .rq-stats { grid-template-columns: 1fr 1fr; } .bk-strip .rq-stats dd:not(.cu-note) { font-size: 20px; }
+  .vk-states .cu-segments { display: flex; flex-wrap: nowrap; width: 100%; } .vk-states .cu-segments button { flex: 1 1 auto; padding-inline: 4px; font-size: 12px; }
+  .bk-prices tbody tr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 8px; } .bk-prices td:is(:first-child, :nth-child(5), :last-child) { grid-column: 1 / -1; } .bk-prices td:is(:first-child, :last-child)::before { display: none; }
+}

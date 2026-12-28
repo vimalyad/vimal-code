@@ -1,7 +1,10 @@
 package dev.subscriptionmeter.portal;
 
 import dev.subscriptionmeter.administration.AdminActionAudit;
+import dev.subscriptionmeter.broker.BrokerStore;
 import jakarta.servlet.http.HttpServletRequest;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -32,8 +35,9 @@ public class VirtualKeyRequests {
     }
 
     public record Request(String id, String state, String reason, OffsetDateTime requestedAt, OffsetDateTime decidedAt) {}
-    public record Status(String state, Request request) {}
-    public record Review(String username, String displayName, Request request) {}
+    /** Limits are null until a key exists. */
+    public record Status(String state, Request request, DirectVirtualKeys.Limits limits) {}
+    public record Review(String username, String displayName, Request request, DirectVirtualKeys.Limits limits) {}
 
     public Status status(String accountId) {
         requireRole(accountId, "member");
@@ -69,12 +73,12 @@ public class VirtualKeyRequests {
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid request state");
         };
         return jdbc.query("""
-                SELECT r.id, %s AS state, r.reason, r.requested_at, r.decided_at, a.username, a.display_name
+                SELECT r.id, %s AS state, r.reason, r.requested_at, r.decided_at, a.username, a.display_name, %s
                 FROM virtual_key_requests r JOIN portal_accounts a ON a.id=r.account_id
                 LEFT JOIN broker_keys b ON b.id=r.broker_key_id
                 WHERE %s=? ORDER BY %s LIMIT ?
-                """.formatted(EFFECTIVE, EFFECTIVE, order), (rs, row) -> new Review(rs.getString("username"), rs.getString("display_name"),
-                REQUEST_ROW.mapRow(rs, row)), state, REVIEW_LIMIT);
+                """.formatted(EFFECTIVE, LIMITS, EFFECTIVE, order), (rs, row) -> new Review(rs.getString("username"), rs.getString("display_name"),
+                REQUEST_ROW.mapRow(rs, row), limits(rs)), state, REVIEW_LIMIT);
     }
 
     @Transactional
@@ -92,13 +96,26 @@ public class VirtualKeyRequests {
     }
 
     private Status statusFor(String accountId) {
-        return byAccount(accountId).map(request -> new Status(request.state(), request)).orElseGet(() -> new Status("none", null));
+        return jdbc.query("SELECT r.id," + EFFECTIVE + " AS state,r.reason,r.requested_at,r.decided_at," + LIMITS + JOINED + "WHERE r.account_id=?",
+                (rs, row) -> {
+                    var request = REQUEST_ROW.mapRow(rs, row);
+                    return new Status(request.state(), request, limits(rs));
+                }, accountId).stream().findFirst().orElseGet(() -> new Status("none", null, null));
     }
 
     private static final String EFFECTIVE = "CASE WHEN r.broker_key_id IS NULL THEN r.state WHEN b.active AND (b.expires_at IS NULL OR b.expires_at>CURRENT_TIMESTAMP) THEN 'active' ELSE 'revoked' END";
 
+    private static final String LIMITS = "b.id AS limits_key,b.weekly_budget_usd,b.rpm,b.allowed_models,b.max_output_tokens";
+    private static final String JOINED = " FROM virtual_key_requests r LEFT JOIN broker_keys b ON b.id=r.broker_key_id ";
+
+    private static DirectVirtualKeys.Limits limits(ResultSet rs) throws SQLException {
+        if (rs.getString("limits_key") == null) return null;
+        return new DirectVirtualKeys.Limits(rs.getBigDecimal("weekly_budget_usd"), rs.getObject("rpm", Integer.class),
+                BrokerStore.models(rs.getString("allowed_models")), rs.getInt("max_output_tokens"));
+    }
+
     private Optional<Request> byAccount(String accountId) {
-        return jdbc.query("SELECT r.id,"+EFFECTIVE+" AS state,r.reason,r.requested_at,r.decided_at FROM virtual_key_requests r LEFT JOIN broker_keys b ON b.id=r.broker_key_id WHERE r.account_id=?", REQUEST_ROW, accountId).stream().findFirst();
+        return jdbc.query("SELECT r.id,"+EFFECTIVE+" AS state,r.reason,r.requested_at,r.decided_at"+JOINED+"WHERE r.account_id=?", REQUEST_ROW, accountId).stream().findFirst();
     }
 
     private void requireRole(String accountId, String role) {

@@ -73,13 +73,23 @@ final class AdminInput {
         return new KeyInput(name, purpose, member, budget, rpm, models, maxOutput, expires, active);
     }
 
+    private static final List<String> LONG_CONTEXT = List.of("longContextTokens", "longInputUsdPerMTok", "longCachedInputUsdPerMTok", "longOutputUsdPerMTok");
+
+    /** Whether the caller said anything about long-context rates. Leaving them out keeps what is stored; null clears it. */
+    static boolean mentionsLongContext(JsonNode b) { return LONG_CONTEXT.stream().anyMatch(b::has); }
+
     static BrokerStore.Price price(JsonNode b) throws Bad {
         String model = text(b.path("model"), "[A-Za-z0-9._:-]{1,100}", true, "model");
         Integer longTokens = b.path("longContextTokens").isMissingNode() || b.path("longContextTokens").isNull() ? null
                 : integer(b.path("longContextTokens").asString(""), 1, 10_000_000, "longContextTokens");
-        return new BrokerStore.Price(model, rate(b.path("inputUsdPerMTok"), true, "inputUsdPerMTok"),
+        var price = new BrokerStore.Price(model, rate(b.path("inputUsdPerMTok"), true, "inputUsdPerMTok"),
                 rate(b.path("cachedInputUsdPerMTok"), true, "cachedInputUsdPerMTok"), rate(b.path("outputUsdPerMTok"), true, "outputUsdPerMTok"),
                 longTokens, rate(b.path("longInputUsdPerMTok"), false, "longInputUsdPerMTok"),
                 rate(b.path("longCachedInputUsdPerMTok"), false, "longCachedInputUsdPerMTok"), rate(b.path("longOutputUsdPerMTok"), false, "longOutputUsdPerMTok"));
+        // cost() ignores a half-filled set, which would charge large requests at the normal rate without anyone noticing.
+        boolean complete = price.longContextTokens() != null && price.longInput() != null && price.longOutput() != null;
+        boolean absent = price.longContextTokens() == null && price.longInput() == null && price.longCachedInput() == null && price.longOutput() == null;
+        if (!complete && !absent) throw new Bad("Long-context pricing needs its token threshold, input and output rates");
+        return price;
     }
 }

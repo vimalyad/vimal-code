@@ -420,7 +420,7 @@ Use **Settings → Session summaries** for the model, rates and weekly summary b
 
 Only the private broker needs the paid provider credential. It checks virtual key status, expiry and model access, reserves estimated cost before sending a call and settles against reported usage. Pending and unknown reservations count against available funds. The global weekly cap resets Monday at 05:30 IST.
 
-Use **Settings → Budget & spend** for recent calls and the global cap, **Model prices** for rates and **Virtual keys** for key-specific controls. Reveals are audited. Direct API keys use their own limits. Gateway fallback uses the assigned profile’s shared budget. Both consume the global cap.
+Use **Settings → Budget & spend** for recent calls and the global cap, **Model prices** for rates (including the higher rates some models charge for large requests) and **Virtual keys** for key-specific controls. Reveals are audited. Direct API keys use their own limits. Gateway fallback uses the assigned profile’s shared budget. Both consume the global cap.
 
 ### Deploying the broker
 
@@ -465,12 +465,12 @@ A subscription refusal for excessive context prevents paid fallback. If no subsc
 
 ### Direct API access
 
-Members can request direct OpenAI-compatible access from **Developer API**. Administrators review these under **Settings → Virtual keys**. Choose **Provision key** for pending or previously approved requests. The member needs active workspace access. Set a weekly budget, RPM, and at least one priced model. Members reveal or copy their own key in the portal; admins can revoke it from the review queue.
+Members can request direct OpenAI-compatible access from **Developer API**. Administrators review these under **Settings → Virtual keys**. Choose **Provision key** for pending or previously approved requests. The member needs active workspace access. The form starts with a weekly budget, RPM, output limit and the latest models; change them only when needed. The latest models are the newest version of each main family in the price list, so a new model appears once it has a price under **Model prices**. A key can have up to 20 models. To change an active key, choose **Active → Edit limits**. The member keeps the same key, and the audit log records the old and new limits. Members reveal or copy their own key in the portal; admins can revoke it from the review queue.
 
 Use the portal's base URL (`/gateway/api/v1` on the public edge) with the issued virtual key as `OPENAI_API_KEY`. `GET /models`, `POST /responses`, and `POST /embeddings` are supported. Responses requests accept stateless text input, optional instructions, and streaming; Chat Completions, hosted tools, and stored conversations are not supported. Direct requests are paid immediately and use the broker's per-key limits and shared weekly cap. They do not use Claude or Codex subscription quota. Internal keys and broker admin endpoints are not exposed by this route.
 
 ### Direct embeddings
 
-Send `POST /gateway/api/v1/embeddings` with an active, provisioned direct virtual key. The endpoint-specific model allowlist starts with `text-embedding-3-small`; no separate credential or change to the key’s Responses model list is needed. The private broker sends the request to the configured upstream’s `/v1/embeddings` route. Responses behavior is unchanged.
+Send `POST /gateway/api/v1/embeddings` with an active, provisioned direct virtual key. The endpoint-specific model allowlist starts with `text-embedding-3-small`; no separate credential or change to the key’s Responses model list is needed. The model picker lists it for clarity, but unticking it does not block embeddings. The private broker sends the request to the configured upstream’s `/v1/embeddings` route. Responses behavior is unchanged.
 
 Embeddings share the key’s requests-per-minute limit and both weekly budgets with Responses. Requests are limited to 8 MiB and 2,048 strings; the broker’s upstream deadline is 60 seconds. The current price used for reservations and settlement is $0.02 per million tokens. The **Developer API** tab shows completed embeddings calls, item counts, and observed prompt and total tokens by model for the current key over the last 30 days. Administrators can inspect recorded input text under **Requests → Source → Direct API**. The capture includes usage and the number of vectors. It omits vector values. Upstream error text is replaced with a safe message.
