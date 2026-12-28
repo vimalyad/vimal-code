@@ -46,7 +46,7 @@ Authenticated mutations also require CSRF verification. The dashboard supplies t
 
 The deployed account policy preserves the sole administrator. The dashboard and MCP provide no role-promotion, password-retrieval or provider-credential-retrieval tool. A forgotten member password is reset by an administrator; see **Reset a forgotten password**. Creating a new portal account always creates a member. The old bootstrap admin bearer credential stops granting access once an administrator account exists.
 
-If the dashboard redirects unexpectedly, sign in again and reload it. A 403 usually means the account is not an administrator or a write failed verification; it is not a reason to share the owner's password with a member.
+If the dashboard redirects unexpectedly, sign in again. It returns to the page you were on, but not to filters or unsaved changes. A 403 usually means the account is not an administrator or a write failed verification; it is not a reason to share the owner's password with a member.
 
 ## Daily and weekly operating routine
 

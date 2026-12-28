@@ -1,9 +1,10 @@
 import { Figure } from '../shared/Figure';
 import RouteErrorBoundary from '../shared/RouteErrorBoundary';
+import { splitPage } from '../shared/page';
 import { keepKeysMounted } from '../shared/keyNavigation';
 import { ResponsiveTable } from '../shared/design';
 import ConnectionSetup from '../shared/ConnectionSetup';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { api, ApiError, getSession, setCsrf, type Session } from '../shared/api';
 import { Header, Tabs } from '../shared/design/Shell';
 import VirtualKeyRequest from './VirtualKeyRequest';
@@ -11,7 +12,7 @@ import SignIn from './SignIn';
 import AccountSettings, { EmailReminder } from '../shared/AccountSettings';
 import Connectors from './Connectors';
 import GatewayKeys from './GatewayKeys';
-const UsageWorkspace = lazy(() => import('../shared/UsageWorkspace'));
+const UsageWorkspace = splitPage(() => import('../shared/UsageWorkspace'));
 const tabs = [
   ['overview', 'Overview'],
   ['keys', 'Keys'],
@@ -137,7 +138,7 @@ export default function PortalApp() {
     setCsrf(value.csrfToken);
     setSession(value);
     if (value.user.role === 'admin') {
-      location.replace('/manage');
+      location.replace('/manage' + location.hash);
       return false;
     }
     return true;
@@ -150,6 +151,7 @@ export default function PortalApp() {
       setError('Please sign in again to continue.');
     };
     window.addEventListener('control-usage:session-expired', expired);
+    void UsageWorkspace.preload();
     getSession(abort.signal)
       .then(async (value) => {
         if (alive && applySession(value)) await refresh();

@@ -1,7 +1,7 @@
 export interface User { id: string; username: string; displayName: string; role: 'admin' | 'member'; email?: string | null }
 export interface Session { user: User; csrfToken: string; accessExpiresIn?: number; passwordChangeRequired?: boolean }
 let csrf = '', generation = 0;
-let refreshing: Promise<void> | null = null;
+let refreshing: Promise<Session> | null = null;
 let loggingOut = false;
 export function setCsrf(value: string) { if (csrf !== value) { csrf = value; generation++; } }
 function superseded(): never { throw new DOMException('Login changed while the request was pending', 'AbortError'); }
@@ -44,15 +44,16 @@ function failure(response: Response, path: string) {
   const key = response.status + ' ' + path.replace(/^(\/admin\/accounts\/)[^/]+(\/email)$/, '$1*$2');
   return new ApiError(response.status, specific[key] ?? messages[response.status] ?? `Request failed (${response.status}). Try again.`);
 }
-async function renew() {
+/** `expired` means the session check itself was just refused, so asking again before refreshing is only a wasted round trip. */
+async function renew(expired = false) {
   if (refreshing) return refreshing;
   const expected = generation;
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
   const work = async () => {
-    // Another browser tab may already have renewed the shared cookies.
-    const current = await send('/portal/api/session', { signal: AbortSignal.timeout(15000) });
-    let response = current;
-    if (current.status === 401) {
-      await current.body?.cancel();
+    // Another browser tab may already have renewed the shared cookies. Without a lock between tabs, always look first.
+    let response = expired && locks ? undefined : await send('/portal/api/session', { signal: AbortSignal.timeout(15000) });
+    if (!response || response.status === 401) {
+      await response?.body?.cancel();
       response = await send('/portal/api/refresh', { method: 'POST', body: '{}', signal: AbortSignal.timeout(15000) });
     }
     if (!response.ok) {
@@ -63,8 +64,8 @@ async function renew() {
     const value = await response.json() as Session;
     if (generation !== expected && value.csrfToken !== csrf) superseded();
     setCsrf(value.csrfToken);
+    return value;
   };
-  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
   refreshing = (locks ? locks.request('control-usage-login-refresh', work) : work()).finally(() => { refreshing = null; });
   return refreshing;
 }
@@ -82,7 +83,9 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     checkIdentity();
     if (response.status === 401 && !auth && (!loggingOut || logout)) {
       await response.body?.cancel();
-      try { await renew(); }
+      const checking = path === '/portal/api/session';
+      let renewed: Session;
+      try { renewed = await renew(checking); }
       catch (error) {
         // Connectivity/server failures preserve the login; only definitive rejection signs out.
         if (error instanceof ApiError && error.status === 401) {
@@ -93,6 +96,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
       }
       checkIdentity();
       if (options.signal?.aborted) throw new DOMException('Request aborted', 'AbortError');
+      if (checking) return renewed as T; // The renewal already describes the session.
       response = await send(path, options); // One retry after an authentication rejection only.
       checkIdentity();
     }
