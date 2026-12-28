@@ -3,10 +3,12 @@ import RouteErrorBoundary from '../shared/RouteErrorBoundary';
 import { keepKeysMounted } from '../shared/keyNavigation';
 import { ResponsiveTable } from '../shared/design';
 import ConnectionSetup from '../shared/ConnectionSetup';
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api, ApiError, getSession, setCsrf, type Session } from '../shared/api';
 import { Header, Tabs } from '../shared/design/Shell';
 import VirtualKeyRequest from './VirtualKeyRequest';
+import SignIn from './SignIn';
+import AccountSettings from '../shared/AccountSettings';
 import Connectors from './Connectors';
 import GatewayKeys from './GatewayKeys';
 const UsageWorkspace = lazy(() => import('../shared/UsageWorkspace'));
@@ -17,6 +19,7 @@ const tabs = [
   ['connectors', 'Connectors'],
   ['leaderboard', 'Leaderboard'],
   ['developer-api', 'Developer API'],
+  ['account', 'Account'],
 ] as const;
 function currentView() {
   return tabs.find(([id]) => location.hash === '#/' + id)?.[0] ?? 'overview';
@@ -58,7 +61,6 @@ const titles: Record<AccessState, string> = {
 export default function PortalApp() {
   const [session, setSession] = useState<Session | null>(null);
   const [access, setAccess] = useState<Access | null>(null);
-  const [registering, setRegistering] = useState(false);
   const [loading, setLoading] = useState(true);
   const [sessionFailed, setSessionFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -181,24 +183,6 @@ export default function PortalApp() {
       }
     });
   }
-  async function submitAuth(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    await action(async () => {
-      const body = {
-        username: data.get('username'),
-        password: data.get('password'),
-        ...(registering ? { displayName: data.get('displayName') } : {}),
-      };
-      const value = await api<Session>(`/portal/api/${registering ? 'register' : 'login'}`, {
-        method: 'POST',
-        body: JSON.stringify(body),
-      });
-      form.reset();
-      if (applySession(value)) await refresh();
-    });
-  }
   async function issue() {
     await action(async () => {
       const issued = await api<{ key: string }>('/portal/api/token', { method: 'POST', body: '{}' });
@@ -215,6 +199,7 @@ export default function PortalApp() {
       <Header
         username={redirect ? undefined : session?.user.username}
         busy={busy || keysBusy}
+        settings="#/account"
         logout={() =>
           action(async () => {
             await api('/portal/api/logout', { method: 'POST', body: '{}' });
@@ -225,7 +210,7 @@ export default function PortalApp() {
         {session && !redirect && <Tabs label="Workspace sections" items={tabs} current={view} locked={keysBusy} />}
       </Header>
       <main id="main" className="page" tabIndex={-1}>
-        {error && (
+        {error && (session || waiting || sessionFailed) && (
           <div className="error" role="alert">
             {error}
           </div>
@@ -256,71 +241,15 @@ export default function PortalApp() {
                 New here? Create an account, request access, and connect after your administrator approves it.
               </p>
             </div>
-            <section className="card auth-card" aria-labelledby="auth-title">
-              <div className="tabs" role="group" aria-label="Account access">
-                {[false, true].map((create) => (
-                  <button
-                    type="button"
-                    key={String(create)}
-                    disabled={busy}
-                    aria-pressed={create === registering}
-                    onClick={() => {
-                      setRegistering(create);
-                      setError('');
-                    }}
-                  >
-                    {create ? 'Create account' : 'Sign in'}
-                  </button>
-                ))}
-              </div>
-              <h2 id="auth-title">{registering ? 'Create your account' : 'Welcome back'}</h2>
-              <p className="muted">
-                {registering
-                  ? 'Gateway access is approved separately.'
-                  : 'Sign in to manage your token and usage.'}
-              </p>
-              <form key={String(registering)} onSubmit={submitAuth} aria-busy={busy}>
-                <fieldset disabled={busy}>
-                  {registering && (
-                    <>
-                      <label htmlFor="displayName">Your name</label>
-                      <input id="displayName" name="displayName" maxLength={55} autoComplete="name" required />
-                    </>
-                  )}
-                  <label htmlFor="username">Username</label>
-                  <input
-                    id="username"
-                    name="username"
-                    minLength={3}
-                    maxLength={40}
-                    pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{2,39}"
-                    autoComplete="username"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    required
-                  />
-                  <label htmlFor="password">Password</label>
-                  <input
-                    id="password"
-                    name="password"
-                    type="password"
-                    minLength={registering ? 12 : 1}
-                    maxLength={128}
-                    autoComplete={registering ? 'new-password' : 'current-password'}
-                    aria-describedby={registering ? 'password-help' : undefined}
-                    required
-                  />
-                  {registering && (
-                    <p id="password-help" className="muted">
-                      At least 12 characters. Use a password for this platform.
-                    </p>
-                  )}
-                  <button className="wide">
-                    {busy ? 'Loading…' : registering ? 'Create account' : 'Sign in'}
-                  </button>
-                </fieldset>
-              </form>
-            </section>
+            <SignIn
+              busy={busy}
+              error={error}
+              action={action}
+              clearError={() => setError('')}
+              onSession={async (value) => {
+                if (applySession(value)) await refresh();
+              }}
+            />
           </section>
         ) : (
           <section id="portal">
@@ -351,6 +280,9 @@ export default function PortalApp() {
               </section>
             )}
             {view === 'connectors' && <Connectors revision={keysRevision} />}
+            {view === 'account' && (
+              <AccountSettings user={session.user} onUser={(user) => setSession((current) => current && { ...current, user })} />
+            )}
             {view === 'developer-api' && (
               <div className="member-overview">
                 <VirtualKeyRequest />

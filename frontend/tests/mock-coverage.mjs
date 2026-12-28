@@ -29,9 +29,9 @@ const dynamic = [
   ],
   [
     'POST',
-    '/portal/api/login /portal/api/register /admin/api/managed-members/x /admin/api/portal-accounts/x/enable /admin/api/portal-accounts/x/disable /admin/key-requests/x/decision /admin/key-requests/x/revoke /admin/api/profiles/x/assign /admin/api/profiles/x/archive /admin/api/profiles/x/duplicate /admin/routing/deployments/x /admin/virtual-key-requests/x/decision /admin/virtual-key-requests/x/provision /admin/virtual-key-requests/x/revoke',
+    '/portal/api/login /portal/api/register /portal/api/password/forgot /portal/api/password/complete /portal/api/account/password /portal/api/account/email /admin/password-resets/x/dismiss /admin/accounts/x/temporary-password /admin/api/managed-members/x /admin/api/portal-accounts/x/enable /admin/api/portal-accounts/x/disable /admin/key-requests/x/decision /admin/key-requests/x/revoke /admin/api/profiles/x/assign /admin/api/profiles/x/archive /admin/api/profiles/x/duplicate /admin/routing/deployments/x /admin/virtual-key-requests/x/decision /admin/virtual-key-requests/x/provision /admin/virtual-key-requests/x/revoke',
   ],
-  ['PUT', '/admin/api/connectors/x /admin/api/keys/x/y/profile /admin/api/profiles/x /admin/routing/deployments/x'],
+  ['PUT', '/admin/accounts/x/email /admin/api/connectors/x /admin/api/keys/x/y/profile /admin/api/profiles/x /admin/routing/deployments/x'],
   ['PATCH', '/admin/requests/x/classification /admin/broker/keys/x'],
   [
     'DELETE',
@@ -120,6 +120,7 @@ try {
     approvalId: 'approval-a13',
     accountId: 'a3',
     ref: 'desktop',
+    resetId: 'reset-a4',
     profileId: 'admin',
     connectorId: 'gmail',
     requestId: 'req-10000',
@@ -144,6 +145,7 @@ try {
     '/admin/routing/deployments/:deploymentId': { name: 'QA plan', kind: 'codex', account: 'qa' },
     '/admin/key-requests/:approvalId/decision': { approve: true },
     '/portal/api/key-requests': { reason: 'QA access' },
+    '/portal/api/password/complete': { newPassword: 'a new preview password' },
     '/portal/api/virtual-key-requests': { reason: 'QA embeddings' },
   };
   const read = async (path) => JSON.parse(await request(path));
@@ -176,7 +178,10 @@ try {
     const url = path.replace(/:(\w+)/g, (_, key) => (path.startsWith('/portal/') ? 'm1' : ids[key]));
     const opts = { method, ...(path.startsWith('/portal/') ? member : {}) };
     if (method !== 'GET') {
-      await request(url, { method, expected: 403 });
+      // Signing in and asking for a reset happen before a CSRF token exists.
+      const signedOut = ['/portal/api/login', '/portal/api/register', '/portal/api/password/forgot'].includes(path);
+      if (path.endsWith('/password/complete')) opts.cookie = 'preview_role=reset-a1';
+      if (!signedOut) await request(url, { method, cookie: opts.cookie, expected: 403 });
       opts.token = csrfToken;
       opts.body = bodies[path] ?? (path.includes('keys') ? { label: 'QA laptop' } : {});
     }
@@ -191,6 +196,9 @@ try {
       assert(events.at(-1).serverElapsedMs >= 2500);
     } else if (payload) JSON.parse(payload);
   }
+  // A temporary password reaches nothing except choosing a new one.
+  for (const path of ['/portal/api/session', '/portal/api/access', '/admin/accounts'])
+    await request(path, { cookie: 'preview_role=reset-a1', expected: 401 });
   const base = '/portal/api/gateway-keys';
   const issued = JSON.parse(await request(base, { ...auth, method: 'POST', body: { label: 'Verification' } }));
   assert(issued.key);
@@ -206,7 +214,7 @@ try {
       ' source path literals, ' +
       routes.length +
       ' API routes (' +
-      routes.filter((r) => r.method !== 'GET').length +
+      (routes.filter((r) => r.method !== 'GET').length - 3) +
       ' CSRF checks), 3 HTML paths, ' +
       assets.size +
       ' assets, both roles, key lifecycle and quick SSE passed.',

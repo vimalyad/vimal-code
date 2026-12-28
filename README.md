@@ -154,7 +154,7 @@ the service. Persistent volumes are local to this workspace.
 ## Member accounts and access approval
 
 1. Users open the root URL, choose **Create account**, and register a username,
-   name, and password (12–128 characters). Registration signs them in but grants
+   email, name, and password (12–128 characters). Registration signs them in but grants
    no model access. No email provider or subscription credential is needed.
 2. In **Overview**, members choose **Request access** and give a short reason.
 3. In `/manage`, the administrator opens **Settings → Access requests** and approves
@@ -197,7 +197,8 @@ sessions and gateway tokens cannot. Admin writes also require a CSRF token. Pass
 session secrets, and issued keys are not returned in account or approval listings.
 All new tables are additive; existing member keys and captured requests remain.
 
-There is no self-service password reset or email verification in this prototype.
+Members can change their password in the portal. Administrators reset forgotten ones with a temporary
+password; no email is sent or verified.
 Use HTTPS for the member portal. `PORTAL_SECURE_COOKIE=false` is only for isolated
 local HTTP development and tests; the deployment uses secure cookies.
 

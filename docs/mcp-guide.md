@@ -125,7 +125,7 @@ The default registry has **31 read-only tools**, including local guide search. E
 | `get_recovery_report` | None | Recovery status, action, failed checks and freshness |
 | `list_connectors` | None | Catalog and enabled state without connection settings |
 | `list_key_requests` | None | Access-request IDs, portal identities, states and reasons |
-| `list_accounts` | Optional `search`, at most 100 characters | Latest 100 matching accounts |
+| `list_accounts` | Optional `search`, at most 100 characters | Latest 100 matching accounts, including sign-in emails |
 | `list_account_sessions` | `accountId` | Non-secret session references, last-seen/expiry and active state |
 | `list_admin_actions` | Optional exact `action`, `limit` 1–100 | Instrumented administrative writes, not every read or failed attempt |
 | `search_requests` | Time/filter/page arguments described below | Allowlisted request metadata; no captured body/header fields |

@@ -59,7 +59,7 @@ class UsageOverviewTest {
         mvc.perform(get(ADMIN).servletPath(ADMIN)).andExpect(status().isUnauthorized());
         mvc.perform(get(ADMIN).servletPath(ADMIN).header("Authorization", "Bearer " + BOOTSTRAP_TOKEN))
                 .andExpect(status().isUnauthorized());
-        var owner = accounts.register("usage-owner", "Private Owner", "a strong test password");
+        var owner = accounts.register("usage-owner", "usage-owner@example.test", "Private Owner", "a strong test password");
         var ownerCookie = cookie(owner);
         mvc.perform(get(ADMIN).servletPath(ADMIN).cookie(ownerCookie)).andExpect(status().isForbidden());
         jdbc.update("UPDATE portal_accounts SET role='admin' WHERE id=?", owner.id());
@@ -71,9 +71,9 @@ class UsageOverviewTest {
     }
 
     @Test void aggregatesOnlyGatewayMessagesAndRanksByDisplayName() throws Exception {
-        var viewer = accounts.register("usage-viewer", "Private Viewer", "a strong test password");
+        var viewer = accounts.register("usage-viewer", "usage-viewer@example.test", "Private Viewer", "a strong test password");
         var viewerCookie = cookie(viewer);
-        var admin = accounts.register("usage-admin", "Private Admin", "a strong test password");
+        var admin = accounts.register("usage-admin", "usage-admin@example.test", "Private Admin", "a strong test password");
         jdbc.update("UPDATE portal_accounts SET role='admin' WHERE id=?", admin.id());
         var adminCookie = cookie(admin);
         String mine = member("Private Gateway Member");
@@ -82,7 +82,7 @@ class UsageOverviewTest {
         jdbc.update("UPDATE members SET active=FALSE WHERE id=?", revoked);
         jdbc.update("INSERT INTO portal_key_requests(id,account_id,state,reason,member_id) VALUES(?,?,'active','test',?)",
                 UUID.randomUUID().toString(), viewer.id(), mine);
-        var peerAccount = accounts.register("usage-peer", "Peer Display", "a strong test password");
+        var peerAccount = accounts.register("usage-peer", "usage-peer@example.test", "Peer Display", "a strong test password");
         jdbc.update("INSERT INTO portal_key_requests(id,account_id,state,reason,member_id) VALUES(?,?,'active','test',?)",
                 UUID.randomUUID().toString(), peerAccount.id(), peer);
         jdbc.update("INSERT INTO routing_deployments(id,name,kind,account,priority,weight,enabled,updated_by) "
@@ -146,9 +146,9 @@ class UsageOverviewTest {
     }
 
     @Test void ranksManagedMembersTogetherAfterApplyingPortalVisibility() throws Exception {
-        var owner = accounts.register("group-owner", "Group Owner", "a strong test password");
+        var owner = accounts.register("group-owner", "group-owner@example.test", "Group Owner", "a strong test password");
         jdbc.update("UPDATE portal_accounts SET role='admin' WHERE id=?", owner.id());
-        var viewer = accounts.register("group-viewer", "Linked Viewer", "a strong test password");
+        var viewer = accounts.register("group-viewer", "group-viewer@example.test", "Linked Viewer", "a strong test password");
         var viewerCookie = cookie(viewer);
         String mine = member("Viewer gateway member");
         String sibling = member("Second managed member");
