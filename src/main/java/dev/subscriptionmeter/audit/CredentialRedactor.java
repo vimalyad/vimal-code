@@ -18,10 +18,67 @@ public class CredentialRedactor {
     public boolean sensitive(String key) { return SENSITIVE.matcher(key).matches(); }
     public String text(String value) {
         if (value == null) return "";
-        String result = PRIVATE_KEY.matcher(value).replaceAll("[REDACTED PRIVATE KEY]");
-        result = KEYS.matcher(result).replaceAll("[REDACTED]");
-        result = BEARER.matcher(result).replaceAll("Bearer [REDACTED]");
-        return ASSIGNMENT.matcher(result).replaceAll("$1[REDACTED]");
+        String result = value.contains("-----BEGIN ") ? PRIVATE_KEY.matcher(value).replaceAll("[REDACTED PRIVATE KEY]") : value;
+        result = replace(result, KEYS, KEY_LETTERS, CredentialRedactor::keyStart, "[REDACTED]", false);
+        result = replace(result, BEARER, BEARER_LETTERS, (s, i) -> starts(s, i, 'b', 'e', 'a'), "Bearer [REDACTED]", false);
+        return replace(result, ASSIGNMENT, ASSIGNMENT_LETTERS, CredentialRedactor::assignmentStart, "[REDACTED]", true);
+    }
+
+    /** First letters of each pattern's alternatives; a table lookup rules out most characters. */
+    private static final boolean[] KEY_LETTERS = letters("csgae"), BEARER_LETTERS = letters("b"), ASSIGNMENT_LETTERS = letters("arps");
+    private static boolean[] letters(String lower) {
+        var table = new boolean[128];
+        for (char c : lower.toCharArray()) { table[c] = true; table[Character.toUpperCase(c)] = true; }
+        return table;
+    }
+    private interface Start { boolean at(String value, int index); }
+
+    /**
+     * Same result as Pattern.replaceAll, but tries the pattern only where a match can start. Every alternative of these
+     * patterns begins with fixed letters, and trying them all at each character of a long conversation dominated the time
+     * before a request was sent. A `Start` test may accept too much but must accept every possible beginning: when a
+     * pattern gains an alternative, extend its test. `keepName` keeps group 1 in front of the replacement.
+     */
+    private static String replace(String value, Pattern pattern, boolean[] letters, Start start, String replacement, boolean keepName) {
+        var matcher = (java.util.regex.Matcher) null;
+        StringBuilder out = null;
+        int copied = 0, end = value.length() - 2;
+        for (int i = 0; i < end; i++) {
+            char c = value.charAt(i);
+            if (c > 127 || !letters[c] || !start.at(value, i)) continue;
+            if (matcher == null) matcher = pattern.matcher(value);
+            if (!matcher.region(i, value.length()).lookingAt()) continue;
+            if (out == null) out = new StringBuilder(value.length());
+            out.append(value, copied, i);
+            if (keepName) out.append(value, matcher.start(1), matcher.end(1));
+            out.append(replacement);
+            copied = matcher.end();
+            i = copied - 1;
+        }
+        return out == null ? value : out.append(value, copied, value.length()).toString();
+    }
+    /** ASCII letters in either case, like the patterns' (?i). */
+    private static boolean starts(String s, int i, char a, char b, char c) {
+        return (s.charAt(i) | 32) == a && (s.charAt(i + 1) | 32) == b && (s.charAt(i + 2) | 32) == c;
+    }
+    private static boolean keyStart(String s, int i) {
+        return switch (s.charAt(i) | 32) {
+            case 'c' -> starts(s, i, 'c', 'u', 'v') || starts(s, i, 'c', 'u', 'd');
+            case 's' -> ((s.charAt(i + 1) | 32) == 'k' && s.charAt(i + 2) == '-') || ((s.charAt(i + 1) | 32) == 'm' && s.charAt(i + 2) == '_');
+            case 'g' -> (s.charAt(i + 1) | 32) == 'h' || starts(s, i, 'g', 'i', 't');
+            case 'a' -> starts(s, i, 'a', 'k', 'i');
+            case 'e' -> starts(s, i, 'e', 'y', 'j');
+            default -> false;
+        };
+    }
+    private static boolean assignmentStart(String s, int i) {
+        return switch (s.charAt(i) | 32) {
+            case 'a' -> starts(s, i, 'a', 'p', 'i') || starts(s, i, 'a', 'c', 'c');
+            case 'r' -> starts(s, i, 'r', 'e', 'f');
+            case 'p' -> starts(s, i, 'p', 'a', 's');
+            case 's' -> starts(s, i, 's', 'e', 'c');
+            default -> false;
+        };
     }
     public String payload(String value) {
         try { return JSON.writeValueAsString(clean(JSON.readTree(value))); }
