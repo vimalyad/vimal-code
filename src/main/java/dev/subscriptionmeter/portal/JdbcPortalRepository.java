@@ -14,14 +14,16 @@ public class JdbcPortalRepository implements AccountRepository, SessionRepositor
     private final JdbcTemplate jdbc;
     public JdbcPortalRepository(JdbcTemplate jdbc) { this.jdbc=jdbc; }
     private Account account(ResultSet rs,int row) throws SQLException {
-        return new Account(rs.getString("id"),rs.getString("username"),rs.getString("display_name"),rs.getString("password_hash"),rs.getString("role"));
+        Timestamp expires=rs.getTimestamp("temporary_password_expires_at");
+        return new Account(rs.getString("id"),rs.getString("username"),rs.getString("display_name"),rs.getString("password_hash"),rs.getString("role"),
+                rs.getString("email"),rs.getString("temporary_password_hash"),expires==null?null:expires.toInstant());
     }
     public void add(Account a) {
-        jdbc.update("INSERT INTO portal_accounts(id,username,display_name,password_hash) VALUES(?,?,?,?)",
-                a.id(),a.username(),a.displayName(),a.passwordHash());
+        jdbc.update("INSERT INTO portal_accounts(id,username,display_name,password_hash,email) VALUES(?,?,?,?,?)",
+                a.id(),a.username(),a.displayName(),a.passwordHash(),a.email());
     }
-    public Optional<Account> byUsername(String username) {
-        return jdbc.query("SELECT * FROM portal_accounts WHERE username=? AND disabled_at IS NULL",this::account,username).stream().findFirst();
+    public Optional<Account> byLogin(String login) {
+        return jdbc.query("SELECT * FROM portal_accounts WHERE "+(login.contains("@")?"email":"username")+"=? AND disabled_at IS NULL",this::account,login).stream().findFirst();
     }
     public Optional<Account> byId(String id) {
         return jdbc.query("SELECT * FROM portal_accounts WHERE id=? AND disabled_at IS NULL",this::account,id).stream().findFirst();
@@ -40,7 +42,7 @@ public class JdbcPortalRepository implements AccountRepository, SessionRepositor
     }
     private static final String LIVE_LEGACY_SESSION="""
             WHERE token_hash=? AND expires_at>? AND last_seen_at>?
-              AND EXISTS (SELECT 1 FROM portal_accounts a WHERE a.id=portal_sessions.account_id AND a.disabled_at IS NULL)
+              AND EXISTS (SELECT 1 FROM portal_accounts a WHERE a.id=portal_sessions.account_id AND a.disabled_at IS NULL AND a.temporary_password_hash IS NULL)
               AND NOT EXISTS (SELECT 1 FROM portal_refresh_families f WHERE f.session_hash=portal_sessions.token_hash)
             """;
     public Optional<String> authenticate(String hash,Instant now,Instant cutoff) {

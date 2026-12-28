@@ -16,7 +16,7 @@ public class RefreshSessionRepository {
     private static final String LIVE_FAMILY="""
              JOIN portal_sessions s ON s.token_hash=f.session_hash
              JOIN portal_accounts owner ON owner.id=s.account_id
-             WHERE owner.disabled_at IS NULL AND s.expires_at>CURRENT_TIMESTAMP
+             WHERE owner.disabled_at IS NULL AND owner.temporary_password_hash IS NULL AND s.expires_at>CURRENT_TIMESTAMP
             """;
     public Optional<Access> access(String hash,Instant now){
         var rows=jdbc.query("SELECT a.session_hash,s.account_id,f.csrf_token FROM portal_access_tokens a JOIN portal_refresh_families f ON f.session_hash=a.session_hash "+LIVE_FAMILY+" AND a.token_hash=? AND a.expires_at>?",
@@ -42,5 +42,6 @@ public class RefreshSessionRepository {
     }
     public void consume(String hash,String receipt,Instant now){jdbc.update("UPDATE portal_refresh_tokens SET used_at=?,receipt=? WHERE token_hash=?",Timestamp.from(now),receipt,hash);}
     public boolean touch(String family,Instant now){return jdbc.update("UPDATE portal_sessions SET last_seen_at=? WHERE token_hash=? AND expires_at>CURRENT_TIMESTAMP",Timestamp.from(now),family)==1;}
+    public void deleteOthers(String accountId,String family){jdbc.update("DELETE FROM portal_sessions WHERE account_id=? AND token_hash<>?",accountId,family);}
     public void delete(String family){jdbc.update("DELETE FROM portal_sessions WHERE token_hash=?",family);}
 }

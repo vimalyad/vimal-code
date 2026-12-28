@@ -39,6 +39,7 @@ test('old bookmarks and bare hashes lead to reachable canonical destinations', (
 test('configuration links open one item and survive odd ids', () => {
   for (const item of ['default', '3520f79e-cdc5', 'a/b c%'])
     assert.deepEqual(resolveRoute(link('settings/profiles', item)), { page: 'settings/profiles', item });
+  assert.deepEqual(resolveRoute(link('settings/accounts', 'a-1')), { page: 'settings/accounts', item: 'a-1' });
   assert.deepEqual(resolveRoute('#/settings/members'), { page: 'settings/members', item: '' });
   assert.deepEqual(resolveRoute('#/settings/profiles/%'), { page: 'settings/profiles', item: '' });
   assert.deepEqual(resolveRoute('#/settings/health/x'), { page: 'overview', item: '' });

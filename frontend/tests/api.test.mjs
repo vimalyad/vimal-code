@@ -172,3 +172,25 @@ test('same-family session reads cannot suppress renewal of a delayed expiry reje
     assert.deepEqual(await pending, { ok: true }); assert.equal(refreshes, 1); assert.deepEqual(events, []);
   } finally { globalThis.fetch = original; globalThis.window = oldWindow; setCsrf(''); }
 });
+
+test('password errors explain themselves and never sign the person out', async () => {
+  const original = globalThis.fetch, oldWindow = globalThis.window;
+  try {
+    const events = []; let calls = 0;
+    globalThis.window = { dispatchEvent: event => events.push(event.type) };
+    for (const [status, path, message] of [
+      [401, '/portal/api/password/complete', /temporary password expired/],
+      [422, '/portal/api/account/password', /current password is incorrect/],
+      [409, '/portal/api/account/email', /already used/],
+      [409, '/admin/accounts/a-1/email', /already used/],
+      [409, '/admin/accounts/a-1/temporary-password', /record changed/],
+      [401, '/portal/api/login', /don’t match/],
+    ]) {
+      globalThis.fetch = async () => { calls++; return new Response('secret detail', { status }); };
+      setCsrf('ticket');
+      await assert.rejects(api(path, { method: 'POST', body: '{}' }), error => error.status === status && message.test(error.message));
+    }
+    assert.equal(calls, 6);
+    assert.deepEqual(events, []);
+  } finally { globalThis.fetch = original; globalThis.window = oldWindow; setCsrf(''); }
+});

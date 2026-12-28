@@ -1132,3 +1132,19 @@ footer {
     gap: 8px;
   }
 }
+.account-settings {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  max-width: 920px;
+}
+.auth-card .cu-link {
+  margin-top: 12px;
+}
+.account-settings input[hidden] {
+  display: none;
+}
+.rq-body > h3:not(:first-child) {
+  margin-top: 20px;
+}

@@ -3,7 +3,8 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import RouteErrorBoundary from '../shared/RouteErrorBoundary';
 import { keepKeysMounted } from '../shared/keyNavigation';
 import { ApiError, getSession } from '../shared/api';
-import type { Session } from '../shared/api';
+import type { Session, User } from '../shared/api';
+import AccountSettings from '../shared/AccountSettings';
 import { Heading, Loading, Notice, Panel, pretty, text, useMutation, useResource } from './ui';
 import type { Row } from './ui';
 import { Header, Tabs } from '../shared/design/Shell';
@@ -26,6 +27,8 @@ const MemberDirectory = lazy(() => import('./Management').then((module) => ({ de
 const Approvals = lazy(() => import('./Management').then((module) => ({ default: module.Approvals })));
 const Accounts = lazy(() => import('./Management').then((module) => ({ default: module.Accounts })));
 const AuditLog = lazy(() => import('./Management').then((module) => ({ default: module.AuditLog })));
+const PasswordResets = lazy(() => import('./AccountRecovery').then((module) => ({ default: module.PasswordResets })));
+const ResetNotice = lazy(() => import('./AccountRecovery').then((module) => ({ default: module.ResetNotice })));
 const AdminGuide = lazy(() => import('./AdminGuide'));
 const Sessions = lazy(() => import('./Sessions').then((module) => ({ default: module.Sessions })));
 const Routing = lazy(() => import('./Routing'));
@@ -41,6 +44,7 @@ function Overview() {
   const [revision, setRevision] = useState(0);
   return (
     <>
+      <ResetNotice />
       <UsageWorkspace admin />
       <div className="cu-bar">
         <button onClick={() => setRevision((value) => value + 1)}>Refresh account limits</button>
@@ -82,7 +86,7 @@ function SettingsNav({ page }: { page: Page }) {
     </aside>
   );
 }
-function Content({ page, item }: { page: Page; item: string }) {
+function Content({ page, item, user, onUser }: { page: Page; item: string; user: User; onUser: (user: User) => void }) {
   switch (page) {
     case 'overview':
       return <Overview />;
@@ -103,9 +107,23 @@ function Content({ page, item }: { page: Page; item: string }) {
     case 'usage/plan-allowance':
       return <PlanAllowance />;
     case 'settings/access-requests':
-      return <Approvals />;
+      return (
+        <>
+          <ResetNotice />
+          <Approvals />
+        </>
+      );
+    case 'settings/password-resets':
+      return <PasswordResets />;
+    case 'settings/my-account':
+      return (
+        <>
+          <Heading title="Your account" subtitle="Your own email and password for signing in." />
+          <AccountSettings user={user} onUser={onUser} />
+        </>
+      );
     case 'settings/accounts':
-      return <Accounts />;
+      return <Accounts item={item} />;
     case 'settings/audit-log':
       return <AuditLog />;
     case 'settings/profiles':
@@ -221,6 +239,7 @@ export default function AdminApp() {
       <Header
         username={session?.user.username}
         destinations={destinations}
+        settings={link('settings/my-account')}
         busy={logout.busy}
         logout={async () => {
           try {
@@ -255,7 +274,7 @@ export default function AdminApp() {
               <div>
                 <RouteErrorBoundary key={routeKey}>
                   <Suspense fallback={<Loading />}>
-                    <Content page={page} item={item} />
+                    <Content page={page} item={item} user={session.user} onUser={(user) => setSession((current) => current && { ...current, user })} />
                   </Suspense>
                 </RouteErrorBoundary>
               </div>
