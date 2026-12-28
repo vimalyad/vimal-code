@@ -71,7 +71,7 @@ Use the six tabs across the top of the admin console. **Overview**, **Usage**, *
 | Usage | Choose **Leaderboard**, **Plan allowance**, **Sessions**, or **Metrics**. Use **Requests** to inspect and filter individual requests. |
 | Members | See who has access and how much they use. Select a member for their keys, profiles and requests. |
 | Profiles | Pick a profile to see the accounts it can reach and every key that uses it. |
-| Settings | Choose a section in the sidebar or open **Settings section** on smaller screens. Editors open in a side panel; closing it returns to the list. |
+| Settings | Choose a group in the sidebar or use **Find a setting** to search by name or task (for example, “forgot password” or “restore”). On smaller screens, open **Settings section** first. Editors open in a side panel; closing it returns to the list. |
 
 | Settings group | Pages |
 | --- | --- |

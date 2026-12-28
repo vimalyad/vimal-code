@@ -179,10 +179,28 @@ footer {
   grid-template-columns: 232px minmax(0, 1fr);
   gap: 24px;
 }
-.side h4 {
-  font-size: 12px;
-  margin: 16px 8px 6px;
-  color: var(--fg-muted);
+.settings-side {
+  align-self: start;
+  min-width: 0;
+}
+.settings-side nav {
+  border: 1px solid var(--border-muted);
+  border-radius: 10px;
+}
+.settings-nav-header { display: grid; gap: 10px; padding: 12px; border-bottom: 1px solid var(--border-muted); }
+.settings-nav-header label { display: grid; gap: 5px; color: var(--fg-muted); }
+.settings-nav-header input { width: 100%; min-width: 0; }
+.settings-nav-groups { display: grid; gap: 10px; padding: 10px 12px; }
+.settings-nav-group h2 { font-size: 12px; margin: 3px 8px 5px; color: var(--fg-muted); }
+.settings-nav-group[data-current] h2 { color: var(--fg); }
+@media (min-width: 901px) {
+  .settings-side { position: sticky; top: 12px; }
+  .settings-side nav { display: flex; flex-direction: column; max-height: calc(100dvh - 24px); }
+  .settings-nav-groups { overflow-y: auto; }
+}
+@media (max-width: 900px) {
+  .settings-side nav { margin-top: 8px; }
+  .settings-side .section-toggle { justify-content: space-between; text-align: left; gap: 8px; }
 }
 .side a {
   padding: 6px 8px;
@@ -1164,3 +1182,17 @@ label > input[type='checkbox'] { margin: 0; }
 .rq-body > h3:not(:first-child) {
   margin-top: 20px;
 }
+
+.email-reminder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.email-reminder p { margin: 4px 0 0; color: var(--fg-muted); }
+.email-reminder a { white-space: nowrap; }

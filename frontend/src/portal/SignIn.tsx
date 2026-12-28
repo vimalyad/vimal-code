@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api, setCsrf, type Session } from '../shared/api';
 import { chosenPassword, NewPasswordFields } from '../shared/AccountSettings';
+import { suggestUsername } from './usernameSuggestion';
 
 type Step = 'login' | 'register' | 'forgot' | 'requested' | 'choose';
 const text: Record<Step, [title: string, help: string]> = {
@@ -19,8 +20,12 @@ export default function SignIn({ busy, error, action, clearError, onSession }: {
   onSession: (session: Session) => Promise<void>;
 }) {
   const [step, setStep] = useState<Step>('login'), [username, setUsername] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [registrationUsername, setRegistrationUsername] = useState<string>();
+  const suggested = suggestUsername(displayName);
   function go(next: Step) {
     if (step === 'choose') setCsrf('');
+    if (next === 'register' && step !== next) { setDisplayName(''); setRegistrationUsername(undefined); }
     setStep(next);
     clearError();
   }
@@ -73,10 +78,12 @@ export default function SignIn({ busy, error, action, clearError, onSession }: {
             {step === 'register' && (
               <>
                 <label htmlFor="displayName">Your name</label>
-                <input id="displayName" name="displayName" maxLength={55} autoComplete="name" required />
+                <input id="displayName" name="displayName" maxLength={55} autoComplete="name" value={displayName} onChange={event => setDisplayName(event.target.value)} required />
                 <label htmlFor="username">Username</label>
-                <input id="username" name="username" minLength={3} maxLength={40} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{2,39}"
+                <input id="username" name="username" minLength={3} maxLength={40} value={registrationUsername ?? suggested}
+                  onChange={event => setRegistrationUsername(event.target.value)} aria-describedby="username-help" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{2,39}"
                   title="3 to 40 letters, numbers, dots, dashes or underscores" autoComplete="username" autoCapitalize="none" spellCheck={false} required />
+                <p id="username-help" className="muted">We suggest a username based on your name. You can change it before signing up.</p>
                 <label htmlFor="email">Email</label>
                 <input id="email" name="email" type="email" maxLength={254} autoComplete="email" autoCapitalize="none" spellCheck={false}
                   aria-describedby="email-help" required />

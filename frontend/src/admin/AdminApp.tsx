@@ -4,11 +4,11 @@ import RouteErrorBoundary from '../shared/RouteErrorBoundary';
 import { keepKeysMounted } from '../shared/keyNavigation';
 import { ApiError, getSession } from '../shared/api';
 import type { Session, User } from '../shared/api';
-import AccountSettings from '../shared/AccountSettings';
+import AccountSettings, { EmailReminder } from '../shared/AccountSettings';
 import { Heading, Loading, Notice, Panel, pretty, text, useMutation, useResource } from './ui';
 import type { Row } from './ui';
 import { Header, Tabs } from '../shared/design/Shell';
-import { destinations, groups, link, resolveRoute, tabs, usage, type Page } from './navigation';
+import { destinations, findSettings, groups, link, resolveRoute, tabs, usage, type Page } from './navigation';
 const Broker = lazy(() => import('./Broker'));
 const VirtualKeyReviews = lazy(() => import('./VirtualKeyReviews'));
 const UsageWorkspace = lazy(() => import('../shared/UsageWorkspace'));
@@ -54,33 +54,33 @@ function Overview() {
 }
 function SettingsNav({ page }: { page: Page }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const current = destinations.find(([id]) => id === page)?.[1];
+  const currentGroup = groups.find(([, links]) => links.some(([id]) => id === page))?.[0];
+  const shown = findSettings(query);
   return (
-    <aside className="side">
-      <button
-        className="section-toggle"
-        aria-expanded={open}
-        aria-controls="settings-nav"
-        onClick={() => setOpen(!open)}
-      >
-        Settings section · {current} ▾
+    <aside className="side settings-side">
+      <button className="section-toggle" aria-expanded={open} aria-controls="settings-nav"
+        onClick={() => setOpen(!open)}>
+        <span>Settings section · {current}</span><span aria-hidden="true">{open ? '▴' : '▾'}</span>
       </button>
       <nav id="settings-nav" aria-label="Settings sections" className={open ? 'open' : ''}>
-        {groups.map(([name, links]) => (
-          <div key={name}>
-            <h4>{name}</h4>
-            {links.map(([id, label]) => (
-              <a
-                key={id}
-                href={'#/' + id}
-                aria-current={id === page ? 'page' : undefined}
-                onClick={() => setOpen(false)}
-              >
-                {label}
-              </a>
-            ))}
-          </div>
-        ))}
+        <header className="settings-nav-header">
+          <strong>Settings</strong>
+          <label>Find a setting<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Keys, passwords, backups…" /></label>
+        </header>
+        <div className="settings-nav-groups">
+          {!shown.length && <p className="cu-muted" role="status">No settings match. Try a different search.</p>}
+          {shown.map(([name, links]) => (
+            <div key={name} className="settings-nav-group" data-current={name === currentGroup || undefined}>
+              <h2>{name}</h2>
+              {links.map(([id, label]) => (
+                <a key={id} href={link(id)} aria-current={id === page ? 'page' : undefined}
+                  onClick={() => { setOpen(false); setQuery(''); }}>{label}</a>
+              ))}
+            </div>
+          ))}
+        </div>
       </nav>
     </aside>
   );
@@ -265,6 +265,7 @@ export default function AdminApp() {
         <>
           <main id="admin-content" className="page" tabIndex={-1}>
             <Notice error>{logout.error}</Notice>
+            {page !== 'settings/my-account' && <EmailReminder user={session.user} href={link('settings/my-account')} />}
             {section === 'usage' && <Tabs label="Usage views" items={usage} current={page} />}
             <div className={section === 'settings' ? 'with-side' : undefined}>
               {section === 'settings' && <SettingsNav key={page} page={page} />}

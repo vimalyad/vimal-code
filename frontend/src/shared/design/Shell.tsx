@@ -127,9 +127,6 @@ export function Header({
             <Logo />
             vimal-code
           </a>
-          <span className="crumb">
-            / <b>{destinations ? 'Admin' : 'Member portal'}</b>
-          </span>
           {username && (
             <>
               {destinations && <Jump items={destinations} />}

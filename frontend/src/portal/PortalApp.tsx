@@ -8,7 +8,7 @@ import { api, ApiError, getSession, setCsrf, type Session } from '../shared/api'
 import { Header, Tabs } from '../shared/design/Shell';
 import VirtualKeyRequest from './VirtualKeyRequest';
 import SignIn from './SignIn';
-import AccountSettings from '../shared/AccountSettings';
+import AccountSettings, { EmailReminder } from '../shared/AccountSettings';
 import Connectors from './Connectors';
 import GatewayKeys from './GatewayKeys';
 const UsageWorkspace = lazy(() => import('../shared/UsageWorkspace'));
@@ -263,6 +263,8 @@ export default function PortalApp() {
                 {busy ? 'Loading…' : 'Refresh'}
               </button>
             </div>
+
+            {view !== 'account' && <EmailReminder user={session.user} href="#/account" />}
 
             {access?.state === 'active' && (view === 'overview' || view === 'leaderboard') && (
               <div className="member-overview">
