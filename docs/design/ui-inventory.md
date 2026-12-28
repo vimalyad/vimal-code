@@ -121,9 +121,10 @@
   - Buttons: "Refresh detail", "Download JSON", "Close detail".
     - Download JSON first calls `getSession`, then clicks an anchor to `/admin/requests/{id}/export`.
   - Shows the id in monospace and the capture-status notice (7 captureMessages).
-  - Tabs (Segments): Summary / Input / Output / Events / Headers / "Usage & category".
+  - Tabs (Segments): Summary / Session summary / Conversation / Response / Events / Headers / "Usage & category".
     - **Summary**: facts list (Member, Started, Requested model, Routed model, Provider/account, Outcome, Duration, First response byte, Input/Output/Cache write/Cache read tokens), error notice, and an "All request metadata" JSON details.
-    - **Input / Output / Headers**: lazy fetch of `GET /admin/request-search/{id}/content?startedAt=<capture_version>&section=input|output|headers`. Pretty-printed JSON. Headers show REQUEST and RESPONSE. Streaming output shows "inspect Events".
+    - **Session summary**: lazily reads `GET /admin/request-search/{id}/session-summary` for the request’s recorded member and session, independent of the Requests time window. Shows only a saved summary (no generation) or explains why none is available.
+    - **Conversation / Response / Headers**: lazy fetch of `GET /admin/request-search/{id}/content?startedAt=<capture_version>&section=input|output|headers`. Pretty-printed JSON. Headers show REQUEST and RESPONSE. Streaming output shows "inspect Events".
     - **Events**: `GET /admin/requests/{id}/events?after=<seq>&limit=100`. Each event is a `<details>`: "#seq · type · elapsed · incomplete frame". Buttons "Previous events" / "Next events"; shows the reported stored count.
     - **Usage & category**: `GET /admin/requests/{id}/accounting` shows the API-equivalent value and status, plus a "Value calculation details" JSON. A "Work category" select and "Save manual category" button call `PATCH /admin/requests/{id}/classification` with `{category}`, then show "Category saved." (audited).
 - Endpoints: `GET /admin/request-search?from&to&limit=25&<filters>&cursor` and `GET /admin/request-search/{id}/summary`.

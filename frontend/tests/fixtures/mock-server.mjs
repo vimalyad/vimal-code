@@ -497,7 +497,7 @@ const requests = events.map(({ time, size, latency }, i) => {
     member_key_prefix: k.keyPrefix,
     gateway_key_id: k.id,
     owner_instance: 'preview',
-    client_session_id: 'session-' + m.id + '-' + Math.floor(i / 48),
+    client_session_id: i === 2 ? null : 'session-' + m.id + '-' + Math.floor(i / 48),
     client_agent_id: null,
     capture_state: failed ? 'upstream_error' : 'complete',
     capture_status: 'available',
@@ -793,6 +793,15 @@ get('/admin/request-search/:requestId/summary', ({ requestId }) => {
   const { summary } = capture(requestId);
   return { ...summary, capture_version: summary.capture_started_at };
 });
+get('/admin/request-search/:requestId/session-summary', ({ requestId }) => {
+  const r = find(investigations, requestId);
+  const empty = { status: null, summary: null, category: null, summarizedThrough: null };
+  if (r.path.startsWith('/api/v1/')) return { state: 'direct', ...empty };
+  if (!r.client_session_id) return { state: 'no_session', ...empty };
+  const { status, summary, category, summarizedThrough } = storedSession(r, requests.filter(row =>
+    row.member_id === r.member_id && row.client_session_id === r.client_session_id));
+  return { state: summary ? 'available' : 'empty', status, summary, category, summarizedThrough };
+});
 get('/admin/request-search/:requestId/content', ({ requestId, q }) => {
   const { detail: d } = capture(requestId),
     section = (q.section || 'input').toUpperCase();
@@ -856,29 +865,30 @@ patch('/admin/requests/:requestId/classification', (ctx) => {
   find(requests, ctx.requestId).work_category = ctx.body.category;
   return assessment(ctx);
 });
+function storedSession({ member_id: memberId, client_session_id: sessionId, name: memberName }, rows) {
+  const r = rows[0], pending = sessionId.endsWith('-1');
+  return {
+    memberId,
+    memberName,
+    sessionId,
+    firstRequestAt: rows.at(-1).started_at,
+    lastRequestAt: r.started_at,
+    requestCount: rows.length,
+    status: pending ? 'pending' : 'ok',
+    summary: pending ? null : tasks[Number(memberId.slice(1)) % tasks.length][2],
+    category: pending ? null : r.work_category,
+    model: pending ? null : 'gpt-5-mini',
+    costUsd: pending ? null : 0.0015,
+    lastError: null,
+    summarizedThrough: pending ? null : r.started_at,
+    updatedAt: r.started_at,
+  };
+}
 get('/admin/sessions', ({ q }) =>
   group(
-    recent(q.days || 7),
+    recent(q.days || 7).filter((r) => r.client_session_id),
     (r) => r.client_session_id,
-    (sessionId, rows) => {
-      const r = rows[0];
-      return {
-        memberId: r.member_id,
-        memberName: r.name,
-        sessionId,
-        firstRequestAt: rows.at(-1).started_at,
-        lastRequestAt: r.started_at,
-        requestCount: rows.length,
-        status: 'ok',
-        summary: tasks[Number(r.member_id.slice(1)) % tasks.length][2],
-        category: r.work_category,
-        model: 'gpt-5-mini',
-        costUsd: 0.0015,
-        lastError: null,
-        summarizedThrough: r.started_at,
-        updatedAt: r.started_at,
-      };
-    },
+    (_, rows) => storedSession(rows[0], rows),
   ),
 );
 

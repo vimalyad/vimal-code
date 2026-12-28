@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
 @SpringBootTest(properties={"spring.datasource.url=jdbc:h2:mem:searchauth;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
-        "spring.datasource.username=sa","spring.datasource.password=","spring.sql.init.mode=always","meter.audit.timescale-enabled=false","meter.mode=subscription"})
+        "spring.datasource.username=sa","spring.datasource.password=","spring.sql.init.mode=always","meter.audit.timescale-enabled=false","meter.mode=subscription","meter.summaries.enabled=false"})
 class RequestSearchAuthorizationTest {
     @DynamicPropertySource static void testCredentials(DynamicPropertyRegistry registry) throws Exception {
         Path dir=Files.createTempDirectory("request-search-test-");
@@ -39,7 +39,7 @@ class RequestSearchAuthorizationTest {
         jdbc.update("UPDATE portal_accounts SET role='admin' WHERE id=?",owner.id());
         var mvc=MockMvcBuilders.webAppContextSetup(context).addFilters(adminFilter).build();
         try{
-            for(String path:List.of("/admin/request-search","/admin/request-search/missing","/admin/request-search/missing/summary","/admin/request-search/missing/content?section=input&startedAt=2026-11-10T00:00:00Z","/admin/requests/missing/export")){
+            for(String path:List.of("/admin/request-search","/admin/request-search/missing","/admin/request-search/missing/summary","/admin/request-search/missing/session-summary","/admin/request-search/missing/content?section=input&startedAt=2026-11-10T00:00:00Z","/admin/requests/missing/export")){
                 assertThat(mvc.perform(get(path).servletPath(path.split("\\?",2)[0])).andReturn().getResponse().getStatus()).isEqualTo(401);
                 assertThat(mvc.perform(get(path).servletPath(path.split("\\?",2)[0]).cookie(memberCookie)).andReturn().getResponse().getStatus()).isEqualTo(403);
                 assertThat(mvc.perform(get(path).servletPath(path.split("\\?",2)[0]).cookie(ownerCookie)).andReturn().getResponse().getStatus()).isEqualTo(path.equals("/admin/request-search")?200:404);

@@ -25,7 +25,7 @@ for (const file of await readdir(src, { recursive: true })) {
 const dynamic = [
   [
     'GET',
-    '/admin/usage-overview /portal/api/usage-overview /admin/request-search/x/summary /admin/request-search/x/content /admin/requests/x/events /admin/requests/x/export /admin/requests/x/accounting /admin/accounts/x/sessions /admin/members/x/key /admin/api/members/x/keys /admin/broker/keys/x/secret',
+    '/admin/usage-overview /portal/api/usage-overview /admin/request-search/x/summary /admin/request-search/x/session-summary /admin/request-search/x/content /admin/requests/x/events /admin/requests/x/export /admin/requests/x/accounting /admin/accounts/x/sessions /admin/members/x/key /admin/api/members/x/keys /admin/broker/keys/x/secret',
   ],
   [
     'POST',
@@ -168,6 +168,14 @@ try {
   assert(!next.items.some((r) => page.items.some((first) => r.id === first.id)));
   const id = page.items[0].id;
   const summary = await read('/admin/request-search/' + id + '/summary');
+  const sessionPath = (id) => '/admin/request-search/' + id + '/session-summary';
+  const saved = await read(sessionPath(id));
+  assert.equal(saved.state, 'available');
+  assert(saved.summary);
+  assert.equal((await read(sessionPath('direct-0'))).state, 'direct');
+  assert.equal((await read(sessionPath('req-10048'))).state, 'empty');
+  assert.equal((await read(sessionPath('req-10002'))).state, 'no_session');
+  await request(sessionPath('missing'), { expected: 404 });
   for (const section of ['input', 'output', 'headers']) {
     const content = await read(
       '/admin/request-search/' + id + '/content?startedAt=' + summary.capture_version + '&section=' + section,
