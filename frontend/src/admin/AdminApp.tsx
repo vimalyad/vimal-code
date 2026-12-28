@@ -1,6 +1,7 @@
 import ConnectionSetup from '../shared/ConnectionSetup';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import RouteErrorBoundary from '../shared/RouteErrorBoundary';
+import { splitPage } from '../shared/page';
 import { keepKeysMounted } from '../shared/keyNavigation';
 import { ApiError, getSession } from '../shared/api';
 import type { Session, User } from '../shared/api';
@@ -9,36 +10,69 @@ import { Heading, Loading, Notice, Panel, pretty, text, useMutation, useResource
 import type { Row } from './ui';
 import { Header, Tabs } from '../shared/design/Shell';
 import { destinations, findSettings, groups, link, resolveRoute, tabs, usage, type Page } from './navigation';
-const Broker = lazy(() => import('./Broker'));
-const AdminDirectKeys = lazy(() => import('./AdminDirectKeys'));
-const VirtualKeyReviews = lazy(() => import('./VirtualKeyReviews'));
-const UsageWorkspace = lazy(() => import('../shared/UsageWorkspace'));
-const PlanAllowance = lazy(() => import('./QuotaUsage'));
-const AccountSummary = lazy(() => import('./QuotaUsage').then((module) => ({ default: module.AccountSummary })));
-const Metrics = lazy(() => import('./Metrics'));
-const RequestExplorer = lazy(() => import('./RequestExplorer'));
-const Operations = lazy(() => import('./Operations'));
-const Connectors = lazy(() => import('./Connectors'));
-const Profiles = lazy(() => import('./Profiles'));
-const ProfileOverview = lazy(() => import('./MyKeys'));
-const ManagedKeys = lazy(() => import('./MyKeys').then((module) => ({ default: module.ManagedKeys })));
-const Members = lazy(() => import('./Management').then((module) => ({ default: module.Members })));
-const MemberDirectory = lazy(() => import('./Management').then((module) => ({ default: module.MemberDirectory })));
-const Approvals = lazy(() => import('./Management').then((module) => ({ default: module.Approvals })));
-const Accounts = lazy(() => import('./Management').then((module) => ({ default: module.Accounts })));
-const AuditLog = lazy(() => import('./Management').then((module) => ({ default: module.AuditLog })));
-const PasswordResets = lazy(() => import('./AccountRecovery').then((module) => ({ default: module.PasswordResets })));
-const ResetNotice = lazy(() => import('./AccountRecovery').then((module) => ({ default: module.ResetNotice })));
-const AdminGuide = lazy(() => import('./AdminGuide'));
-const Sessions = lazy(() => import('./Sessions').then((module) => ({ default: module.Sessions })));
-const Routing = lazy(() => import('./Routing'));
-/** Downloads the main tabs and charts while the browser is idle, so opening them needs only their data. */
-function preloadTabs() {
-  const load = () => void Promise.allSettled([import('../shared/UsageWorkspace'), import('../shared/charts/TimeLines'), import('./QuotaUsage'),
-    import('./Metrics'), import('./MyKeys'), import('./Management'), import('./RequestExplorer')]);
+const Broker = splitPage(() => import('./Broker'));
+const AdminDirectKeys = splitPage(() => import('./AdminDirectKeys'));
+const VirtualKeyReviews = splitPage(() => import('./VirtualKeyReviews'));
+const UsageWorkspace = splitPage(() => import('../shared/UsageWorkspace'));
+const PlanAllowance = splitPage(() => import('./QuotaUsage'));
+const AccountSummary = splitPage(() => import('./QuotaUsage').then((module) => ({ default: module.AccountSummary })));
+const Metrics = splitPage(() => import('./Metrics'));
+const RequestExplorer = splitPage(() => import('./RequestExplorer'));
+const Operations = splitPage(() => import('./Operations'));
+const Connectors = splitPage(() => import('./Connectors'));
+const Profiles = splitPage(() => import('./Profiles'));
+const ProfileOverview = splitPage(() => import('./MyKeys'));
+const ManagedKeys = splitPage(() => import('./MyKeys').then((module) => ({ default: module.ManagedKeys })));
+const Members = splitPage(() => import('./Management').then((module) => ({ default: module.Members })));
+const MemberDirectory = splitPage(() => import('./Management').then((module) => ({ default: module.MemberDirectory })));
+const Approvals = splitPage(() => import('./Management').then((module) => ({ default: module.Approvals })));
+const Accounts = splitPage(() => import('./Management').then((module) => ({ default: module.Accounts })));
+const AuditLog = splitPage(() => import('./Management').then((module) => ({ default: module.AuditLog })));
+const PasswordResets = splitPage(() => import('./AccountRecovery').then((module) => ({ default: module.PasswordResets })));
+const ResetNotice = splitPage(() => import('./AccountRecovery').then((module) => ({ default: module.ResetNotice })));
+const AdminGuide = splitPage(() => import('./AdminGuide'));
+const Sessions = splitPage(() => import('./Sessions').then((module) => ({ default: module.Sessions })));
+const Routing = splitPage(() => import('./Routing'));
+const OpenAIApi = splitPage(() => import('./Sessions').then((module) => ({ default: module.OpenAIApi })));
+/** The code each page needs before it can ask for its data. */
+const views: Partial<Record<Page, { preload: () => Promise<void> }[]>> = {
+  overview: [ResetNotice, UsageWorkspace, AccountSummary],
+  requests: [RequestExplorer],
+  members: [MemberDirectory],
+  keys: [ProfileOverview],
+  'usage/leaderboard': [UsageWorkspace],
+  'usage/sessions': [Sessions],
+  'usage/metrics': [Metrics],
+  'usage/plan-allowance': [PlanAllowance],
+  'settings/access-requests': [ResetNotice, Approvals],
+  'settings/password-resets': [PasswordResets],
+  'settings/accounts': [Accounts],
+  'settings/audit-log': [AuditLog],
+  'settings/profiles': [Profiles],
+  'settings/members': [Members],
+  'settings/managed-keys': [ManagedKeys],
+  'settings/virtual-keys': [AdminDirectKeys, VirtualKeyReviews, Broker],
+  'settings/subscription-accounts': [Routing],
+  'settings/routing-rules': [Routing],
+  'settings/model-mapping': [Routing],
+  'settings/budget': [Broker],
+  'settings/model-prices': [Broker],
+  'settings/session-summaries': [OpenAIApi],
+  'settings/connectors': [Connectors],
+  'settings/health': [Operations],
+  'settings/backups': [Operations],
+  'settings/diagnostics': [Operations],
+  'settings/guide': [AdminGuide],
+};
+const preload = (page: Page) => Promise.all((views[page] ?? []).map((view) => view.preload()));
+/** Downloads the other pages and charts while the browser is idle, so opening them needs only their data. The guide is large and rarely opened. */
+function preloadPages() {
+  const load = () => {
+    for (const [id] of destinations) if (id !== 'settings/guide') void preload(id);
+    void import('../shared/charts/TimeLines').catch(() => {});
+  };
   if ('requestIdleCallback' in window) requestIdleCallback(load, { timeout: 4000 }); else setTimeout(load, 1500);
 }
-const OpenAIApi = lazy(() => import('./Sessions').then((module) => ({ default: module.OpenAIApi })));
 
 function Overview() {
   const [revision, setRevision] = useState(0);
@@ -167,6 +201,8 @@ function Content({ page, item, user, onUser }: { page: Page; item: string; user:
       return <AdminGuide />;
   }
 }
+/** The portal returns an administrator to the page named after the #. */
+function signInAgain() { location.replace('/' + location.hash); }
 export default function AdminApp() {
   const [session, setSession] = useState<Session | null>(null),
     [authError, setAuthError] = useState(''),
@@ -177,24 +213,25 @@ export default function AdminApp() {
   // Settings pages reopen for each linked item; Profiles just switches what it shows.
   const routeKey = page === 'settings/model-mapping' || page === 'settings/routing-rules' ? 'routing' : section === 'settings' ? page + '/' + item : page;
   const logout = useMutation();
+  const signingOut = useRef(false);
   useEffect(() => {
     let current = true;
     const abort = new AbortController();
     setAuthError('');
-    getSession(abort.signal)
-      .then((value) => {
+    Promise.all([getSession(abort.signal), preload(resolveRoute(location.hash).page)])
+      .then(([value]) => {
         if (!current) return;
         if (value.user.role !== 'admin') {
           location.replace('/');
           return;
         }
         setSession(value);
-        preloadTabs();
+        preloadPages();
       })
       .catch((failure) => {
         if (!current) return;
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403))
-          location.replace('/');
+          signInAgain();
         else setAuthError(failure instanceof Error ? failure.message : 'Could not check your session.');
       });
     return () => {
@@ -205,7 +242,7 @@ export default function AdminApp() {
   useEffect(() => {
     const expired = () => {
       setSession(null);
-      location.replace('/');
+      if (signingOut.current) location.replace('/'); else signInAgain();
     };
     const navigate = () => {
       if (keepKeysMounted()) return;
@@ -241,12 +278,13 @@ export default function AdminApp() {
         settings={link('settings/my-account')}
         busy={logout.busy}
         logout={async () => {
+          signingOut.current = true;
           try {
             await logout.run('/portal/api/logout', 'POST', {});
             setSession(null);
             location.replace('/');
           } catch {
-            /* shown below */
+            signingOut.current = false; // The error is shown below.
           }
         }}
       >

@@ -44,6 +44,8 @@ The GitHub workflow verifies Java/Python tests, publishes an immutable image and
 
 For rollback use `python3 scripts/blue_green.py --rollback` from the configured deployment checkout with `CONTROL_USAGE_RUNTIME_ROOT=/home/coder/subscription-meter`. Review schema/event compatibility first. This resumes the retained previous release and directs new traffic there; the replaced release drains. It does not restore an old database backup or replay accepted upstream POST requests.
 
+Scripts and stylesheets are named after their content. Each release adds its files to `assets/releases/shared/react/`, so browsers download only what changed. A file already there is never replaced; if one differs, the release stops. Before starting the inactive color, the controller fetches everything the portal and administrator pages load through the running edge. A failure there leaves the current release and manifest unchanged. Every release also keeps a full copy under `assets/releases/FULL_SHA/` for open tabs and for rollback, including to releases from before the shared folder. Do not prune either folder.
+
 The controller intentionally fails closed when a prior deployment manifest is not stable. On an interrupted deployment inspect Caddy's actually loaded route, both private status endpoints, active streams and image digests. Reconcile the manifest to observed state before a new attempt. If drain times out or finalization fails, the old container stays running. Never force-stop it as an automatic cleanup action. A bad reload attempts to restore the saved previous config; failed restoration is an operator incident, not a reason to restart the tunnel.
 
 ## Required acceptance evidence before enabling automatic delivery

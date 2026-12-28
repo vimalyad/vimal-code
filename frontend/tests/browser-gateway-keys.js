@@ -97,9 +97,10 @@ async (page, base = 'http://127.0.0.1:4178') => {
     return route.fulfill({ status: 404 });
   });
   // A rejected lazy import must leave the member navigation usable.
-  await page.route('**/UsageWorkspace-*.js', route => route.abort(), { times: 1 });
+  await page.route('**/UsageWorkspace-*.js', route => route.abort());
   await page.goto(base);
   await page.getByRole('heading', { name: 'This page could not load' }).waitFor();
+  await page.unroute('**/UsageWorkspace-*.js');
   await page.getByRole('link', { name: 'Keys', exact: true }).click();
   await page.getByText('1 of 5 active', { exact: true }).waitFor();
   await page.setViewportSize({ width: 390, height: 900 });

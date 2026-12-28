@@ -174,40 +174,94 @@ def with_asset_caching(text):
     return text.replace(ASSETS, CACHED_ASSETS)
 
 
+SHARED_ASSETS = "/assets/releases/shared/react/"
+
+
 def install_assets(image, sha):
+    """Publish a release's assets. Returns the script and stylesheet names its two pages load."""
     root = RUNTIME_ROOT / "src/main/resources/static"
     asset_target = root / "assets/releases" / sha
     page_target = root / "releases" / sha
-    if asset_target.exists() or page_target.exists():
-        # A SHA is immutable; repeat deployment reuses already published content.
-        if not (asset_target.is_dir() and (page_target / "index.html").is_file()):
-            raise RuntimeError("Incomplete existing release assets")
-        return
+    installed = asset_target.exists() or page_target.exists()
+    # A SHA is immutable; repeat deployment reuses already published content.
+    if installed and not (asset_target.is_dir() and (page_target / "index.html").is_file()):
+        raise RuntimeError("Incomplete existing release assets")
     container = run(["docker", "create", image], capture_output=True).stdout.strip()
     try:
         with tempfile.TemporaryDirectory() as folder:
             jar = Path(folder) / "app.jar"
             run(["docker", "cp", container+":/app/app.jar", str(jar)], capture_output=True)
             with zipfile.ZipFile(jar) as archive:
-                prefix = "BOOT-INF/classes/static/assets/"
-                staged = Path(folder) / "assets"
-                staged.mkdir()
-                for name in archive.namelist():
-                    if not name.startswith(prefix) or name.endswith("/"):
-                        continue
-                    relative = Path(name[len(prefix):])
-                    if relative.is_absolute() or ".." in relative.parts:
-                        raise ValueError("Unsafe asset path")
-                    dest = staged / relative
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    dest.write_bytes(archive.read(name))
                 html = archive.read("BOOT-INF/classes/static/index.html").decode()
-                asset_target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copytree(staged, asset_target)
-                page_target.mkdir(parents=True)
-                (page_target / "index.html").write_text(html.replace("/assets/", "/assets/releases/"+sha+"/"))
+                pages = html + archive.read("BOOT-INF/classes/admin/manage.html").decode()
+                if not installed:
+                    prefix = "BOOT-INF/classes/static/assets/"
+                    staged = Path(folder) / "assets"
+                    staged.mkdir()
+                    for name in archive.namelist():
+                        if not name.startswith(prefix) or name.endswith("/"):
+                            continue
+                        relative = Path(name[len(prefix):])
+                        if relative.is_absolute() or ".." in relative.parts:
+                            raise ValueError("Unsafe asset path")
+                        dest = staged / relative
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        dest.write_bytes(archive.read(name))
+                    asset_target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copytree(staged, asset_target)
+                    page_target.mkdir(parents=True)
+                    (page_target / "index.html").write_text(release_page(html, sha))
     finally:
         run(["docker", "rm", container], capture_output=True)
+    # Also for a release installed earlier: its previous attempt may have stopped before this step.
+    # Releases from before shared assets keep using only their own copy, so nothing here can block a rollback to one.
+    if SHARED_ASSETS in (page_target / "index.html").read_text():
+        share_assets(asset_target / "react", asset_target.parent / "shared/react")
+    return sorted(set(re.findall(r'(?:src|href)="/assets/react/([^"/]+\.(?:js|css))"', pages)))
+
+
+def release_page(html, sha):
+    """Built files are named after their content, so every release shares one address for them. AdminPageController does the same."""
+    release = "/assets/releases/"+sha+"/"
+    return html.replace("/assets/", release).replace(release+"react/", SHARED_ASSETS)
+
+
+def share_assets(source, shared):
+    """Add files to the shared folder whole or not at all. Existing files are never replaced: browsers keep them for a year."""
+    shared.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".incoming-", dir=shared.parent) as folder:
+        for file in sorted(source.iterdir()):
+            content, target = file.read_bytes(), shared / file.name
+            if not target.exists():
+                incoming = Path(folder) / file.name
+                with incoming.open("wb") as output:
+                    output.write(content)
+                    output.flush()
+                    os.fsync(output.fileno())
+                incoming.chmod(0o644)
+                os.link(incoming, target)
+            if target.read_bytes() != content:
+                raise RuntimeError("Shared asset "+file.name+" differs from this release; nothing was replaced")
+
+
+def verify_assets(sha, names):
+    """Fetch what both pages load through the running edge, before any traffic moves."""
+    root = RUNTIME_ROOT / "src/main/resources/static"
+    html = (root / "releases" / sha / "index.html").read_text()
+    paths = set(re.findall(r'(?:src|href)="(/assets/[^"]+)"', html))
+    if not names or not paths:
+        raise RuntimeError("Release pages load no assets")
+    # The administrator page is private, but it loads its files from the same folder as the portal page.
+    folder = SHARED_ASSETS if SHARED_ASSETS in html else "/assets/releases/"+sha+"/react/"
+    paths |= {folder+name for name in names}
+    for path in sorted(paths):
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8182"+path, timeout=10) as response:
+                served = response.read()
+        except OSError as failure:
+            raise RuntimeError("Release asset is not served: "+path) from failure
+        if served != (root / path.lstrip("/")).read_bytes():
+            raise RuntimeError("Release asset is served incorrectly: "+path)
 
 
 def reload_edge(config, env):
@@ -391,7 +445,7 @@ def deploy(args):
         prepare_image(release["image"],release["sha"],manifest.get("audit",{}).get("transport")=="kafka")
         if not args.rollback:
             run(["python3", "scripts/migrate.py", "--apply"])
-        install_assets(release["image"], release["sha"])
+        verify_assets(release["sha"], install_assets(release["image"], release["sha"]))
         # Persist intent before changing runtime. Interrupted deployments require operator reconciliation.
         manifest.update(phase="preparing", candidate=new)
         write_json(path, manifest)
