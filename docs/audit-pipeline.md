@@ -27,7 +27,7 @@ For recovery from a failed first start, stop only the new `audit-kafka` service 
 Launch the independent worker from the packaged executable jar:
 
 ```sh
-java -Dloader.main=dev.subscriptionmeter.messaging.AuditWorkerMain \
+java -Dloader.main=dev.vimalcode.messaging.AuditWorkerMain \
   -cp app.jar org.springframework.boot.loader.launch.PropertiesLauncher
 ```
 

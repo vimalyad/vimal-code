@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rebuild usage for named interrupted requests from their captured responses.
 
-Runs dev.subscriptionmeter.reconcile.UsageReconcileMain in a one-off container made from the
+Runs dev.vimalcode.reconcile.UsageReconcileMain in a one-off container made from the
 serving release's image (compose service usage-reconcile). Request ids are the UUIDs found in
 --ids-file (log lines are fine) plus each --request-id; rows are never selected by state alone.
 Default is a dry run that changes nothing; --apply writes, one transaction per request, only
@@ -13,7 +13,7 @@ import sys
 
 import blue_green as deploy
 
-MAIN = 'dev.subscriptionmeter.reconcile.UsageReconcileMain'
+MAIN = 'dev.vimalcode.reconcile.UsageReconcileMain'
 
 
 def command(request_ids, apply, use_stdin):

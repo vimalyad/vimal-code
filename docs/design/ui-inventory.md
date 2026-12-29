@@ -5,7 +5,7 @@
 - There are two separate React 19 single-page apps, both built by Vite 8. Config is `frontend/vite.config.ts`, with two rolldown inputs.
   - **Member portal**: `frontend/index.html` loads `src/portal.tsx`, which renders `ErrorBoundary > PortalApp`. Title: "vimal-code · Member portal". It is served at `/` as `static/index.html`.
   - **Admin console**: `frontend/manage.html` loads `src/admin.tsx`, which renders `ErrorBoundary > AdminApp`. Title: "vimal-code · Admin console".
-    - It is served only by `src/main/java/dev/subscriptionmeter/web/AdminPageController.java` at `GET /manage` and `/manage/`.
+    - It is served only by `src/main/java/dev/vimalcode/web/AdminPageController.java` at `GET /manage` and `/manage/`.
     - It reads the classpath file `admin/manage.html`.
     - With no valid session cookie it returns 303 to `/`. A user who is not an admin gets 403. Responses are `Cache-Control: no-store`.
     - When `meter.release` is a 40-hex SHA, `/assets/` is rewritten to `/assets/releases/<sha>/`.
