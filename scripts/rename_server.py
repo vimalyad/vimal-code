@@ -14,7 +14,7 @@ databases (or two brokers) are never started on one volume. The tunnel process i
 
 Kept on purpose: Docker volume names (Docker cannot rename one), the Kafka topic and group (a new one would replay or
 skip records), the Drive folder and archive format (existing copies must stay readable), and /run/control-usage-extra
-(stored in the database for each account). See docs/server-names.md.
+(stored in the database for each account). See docs/operations.md.
 """
 import argparse
 from datetime import datetime, timezone
