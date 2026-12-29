@@ -642,13 +642,18 @@ class Move:
         self.start_new('prometheus')
         self.use_checkout()
         self.release_lock.close()  # The audit clean-up below takes this lock itself.
-        names = [t['name'].replace(OLD_UNIT, NEW_UNIT) for t in self.facts['timers'] if t['enabled']]
+        enabled = [t['name'].replace(OLD_UNIT, NEW_UNIT) for t in self.facts['timers'] if t['enabled']]
+        active = [t['name'].replace(OLD_UNIT, NEW_UNIT) for t in self.facts['timers'] if t['active']]
+        names = sorted(set(enabled + active))
         missing = [n for n in names if not (UNITS / n).exists()]
         if missing:
             raise Problem('No replacement was installed for ' + ', '.join(missing))
         for job in ('wal-ship', 'backup-capacity', 'audit-maintenance', 'offsite-backup'):
             systemctl('start', NEW_UNIT + job + '.service', timeout=900)
-        systemctl('enable', '--now', *names)
+        if enabled:
+            systemctl('enable', *enabled)
+        if active:
+            systemctl('start', *active)
         # Prometheus needs a few readings before the health checks have something to look at.
         until('the health report did not turn green', self.healthy, 240, 10)
 
