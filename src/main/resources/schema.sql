@@ -45,7 +45,6 @@ CREATE TABLE IF NOT EXISTS request_events (
   event_type VARCHAR(100) NOT NULL, event_data TEXT NOT NULL, truncated BOOLEAN NOT NULL DEFAULT FALSE,
   PRIMARY KEY (request_id,sequence,observed_at)
 );
-CREATE INDEX IF NOT EXISTS events_request_sequence ON request_events(request_id,sequence);
 CREATE TABLE IF NOT EXISTS gateway_access (
   request_id VARCHAR(36) NOT NULL, started_at TIMESTAMP WITH TIME ZONE NOT NULL, member_id VARCHAR(36),
   method VARCHAR(16), path VARCHAR(512), status_code INTEGER, duration_ms BIGINT,

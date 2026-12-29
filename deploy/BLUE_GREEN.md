@@ -85,6 +85,35 @@ After the Kafka acceptance gates and worker readiness pass, record a reviewed au
 
 Normal deployment validates that the existing broker/worker containers run, the worker matches this exact image digest, and both worker and new gateway declare OCI audit contract1. New application colors receive the same topic/group/partition settings. The gateway's readiness additionally checks live audit safety. The worker image stays fixed across gateway releases. Upgrade a worker separately after checking event compatibility, applying migrations and verifying offsets/replay; update the manifest only to match the resulting running worker. Never change partition count while producers or retained replay data depend on the old mapping. Switching transport is an explicit operational change, not a side effect of a normal app release.
 
+### Upgrade the audit worker
+
+The gateway keeps running. Records wait in Kafka while no worker reads them, and offsets move only after the database commit, so nothing is lost. Kafka gives the partition to the new worker about 45 seconds after the old one stops, even after a clean stop; admission stops with `WORKER_STALLED` when records wait 120 seconds without progress. Use the image of the release that is already serving, so its code and migrations are live. Run from `/home/coder/control-usage-deploy` with a stable release:
+
+```sh
+export CONTROL_USAGE_DOCKER_SUDO=1
+python3 - <<'PY'
+import fcntl, json, sys
+sys.path.insert(0, 'scripts')
+import blue_green as bg
+with (bg.STATE / 'deploy.lock').open('w') as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    path = bg.STATE / 'release.json'
+    manifest = json.loads(path.read_text())
+    assert manifest['phase'] == 'stable'
+    bg.verify_shared_audit(manifest, bg.release_env(manifest))
+    release = manifest['slots'][manifest['active']]
+    bg.prepare_image(release['image'], release['sha'], True)
+    bg.write_json(bg.STATE / 'release.before-worker.json', manifest)
+    manifest['audit']['workerImage'] = release['image']
+    env = bg.release_env(manifest)
+    bg.compose(['up', '-d', '--no-deps', 'audit-worker'], env)
+    bg.write_json(path, manifest)
+    bg.verify_shared_audit(manifest, env)
+PY
+```
+
+Then wait for `control_usage_audit_worker_ready` 1 and `control_usage_audit_worker_records_lag` 0. If the worker exits or the lag does not fall within 90 seconds, run the same steps with `workerImage` taken from `release.before-worker.json`. Keep the old image until the new worker has run for a day. Releases and scheduled pruning refuse to run while the manifest and the running worker differ.
+
 GitHub runs Java, Python deployment/quota tests and Node request-explorer tests before publishing. Coder SSH uses `--wait=no` and does not autostart the workspace. Before the first release, verify the production environment secret, GHCR pull access, clean dedicated checkout, private file links, exact image revision/contract labels and the Coder sudo policy permitting the explicitly preserved nonsecret variables. No pipeline or bootstrap command has been run against the live deployment as part of local preparation.
 
 ## Local immutable image fallback during a GitHub outage
