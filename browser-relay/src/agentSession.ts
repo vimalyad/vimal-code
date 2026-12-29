@@ -72,7 +72,7 @@ export class AgentSession {
   private inner: Inner | null = null;
 
   constructor(readonly id: string, readonly member: Member, private readonly devices: DeviceRegistry, private readonly audit: Audit) {
-    this.server = new Server({ name: 'control-usage-browser', version: '0.1.0' }, {
+    this.server = new Server({ name: 'vimal-code-browser', version: '0.1.0' }, {
       capabilities: { tools: {} },
       instructions: 'Browser tools act on one of your own Chrome browsers, connected through the vimal-code extension. '
         + 'Only tabs in its "Agent" tab group are visible. If more than one browser is connected, browser_list shows them; '

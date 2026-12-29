@@ -15,7 +15,7 @@ class DeploymentControllerTest {
     @Test void privateControlRequiresItsOwnTokenAndReportsDrainAndAuditReadiness() throws Exception {
         var f=fixture(); var state=new DeploymentState(); var owner=new InstanceLease(f.jdbc(),"release");
         var audit=mock(AuditStore.class); when(audit.ready()).thenReturn(true);
-        var secret=Files.createTempFile("control-usage-deploy-test-",".token");
+        var secret=Files.createTempFile("vimal-code-deploy-test-",".token");
         String value="deploy-"+UUID.randomUUID(); Files.writeString(secret,value);
         try {
             var mvc=MockMvcBuilders.standaloneSetup(new DeploymentController(state,owner,audit,secret.toString())).build();

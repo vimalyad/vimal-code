@@ -256,11 +256,11 @@ export default function AdminApp() {
       setRoute(route);
     };
     navigate();
-    addEventListener('control-usage:session-expired', expired);
+    addEventListener('vimal-code:session-expired', expired);
     addEventListener('hashchange', navigate);
     addEventListener('popstate', navigate);
     return () => {
-      removeEventListener('control-usage:session-expired', expired);
+      removeEventListener('vimal-code:session-expired', expired);
       removeEventListener('hashchange', navigate);
       removeEventListener('popstate', navigate);
     };

@@ -33,6 +33,7 @@ class PortalFlowTest {
         r.add("meter.metrics-token-file",()->dir.resolve("metrics").toString());
         r.add("meter.upstream-token-file",()->dir.resolve("upstream").toString());
     }
+    @Autowired dev.subscriptionmeter.administration.AdminActionAudit actionAudit;
     @Autowired WebApplicationContext context;
     @Autowired PortalAuthFilter portalFilter;
     @Autowired AdminAuthFilter adminFilter;
@@ -345,6 +346,16 @@ class PortalFlowTest {
             assertThat(mvc.perform(get("/manage").cookie(new Cookie("meter_session","invalid"))).andReturn().getResponse().getStatus()).isEqualTo(303);
         } finally { jdbc.update("UPDATE portal_accounts SET role='member' WHERE id=?",owner.id()); }
     }
+    @Test void auditLabelsMcpBridgesFromBeforeAndAfterTheRename() throws Exception {
+        Login owner=register();
+        for(String header:List.of("X-Vimal-Code-Client","X-Control-Usage-Client","X-Other")) {
+            var request=new org.springframework.mock.web.MockHttpServletRequest();request.setCookies(owner.cookie());request.addHeader(header,"mcp");
+            String target=UUID.randomUUID().toString();
+            actionAudit.record(request,"test.label",target,Map.of());
+            assertThat(jdbc.queryForObject("SELECT details_json FROM admin_action_log WHERE target_id=?",String.class,target))
+                    .contains(header.equals("X-Other")?"dashboard_or_api":"\"mcp\"");
+        }
+    }
     @Test void adminApprovalAndRevocationRecordActorWithoutCredentials() throws Exception {
         Login owner=register(),user=register();String id=request(user);
         jdbc.update("UPDATE portal_accounts SET role='admin' WHERE id=?",owner.id());
@@ -355,7 +366,7 @@ class PortalFlowTest {
             assertThat(denied.getResponse().getStatus()).isEqualTo(403);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM admin_action_log WHERE target_id=?",Integer.class,id)).isZero();
             var approved=mvc.perform(post(path).cookie(owner.cookie()).header("X-Portal-Request","1").header("X-CSRF-Token",owner.csrf())
-                    .header("X-Control-Usage-Client","mcp").contentType("application/json")
+                    .header("X-Vimal-Code-Client","mcp").contentType("application/json")
                     .content("{\"approve\":true,\"rpm\":60,\"concurrency\":4}")).andReturn();
             assertThat(approved.getResponse().getStatus()).isEqualTo(200);
             var action=jdbc.queryForMap("SELECT actor_id,action,details_json FROM admin_action_log WHERE target_id=?",id);

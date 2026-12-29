@@ -19,15 +19,15 @@ sys.path.insert(0,str(ROOT/'scripts'))
 from migrate import migration_sql
 
 def main():
-    container=subprocess.check_output(['docker','compose','-p','control-usage-test','-f','compose.audit-test.yaml','ps','-q','postgres'],cwd=ROOT,text=True).strip()
-    if not container:raise RuntimeError('Start the isolated control-usage-test dependencies first')
+    container=subprocess.check_output(['docker','compose','-p','vimal-code-test','-f','compose.audit-test.yaml','ps','-q','postgres'],cwd=ROOT,text=True).strip()
+    if not container:raise RuntimeError('Start the isolated vimal-code-test dependencies first')
     schema='packaged_'+uuid.uuid4().hex
     psql=['docker','exec','-i',container,'psql','-X','-v','ON_ERROR_STOP=1','-U','audit_test','-d','audit_test']
     def sql(value):subprocess.run(psql,input=value,text=True,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
     sql('CREATE SCHEMA '+schema+'; SET search_path TO '+schema+';\n'+migration_sql())
     process=None
     try:
-        with tempfile.TemporaryDirectory(prefix='control-usage-packaged-') as directory:
+        with tempfile.TemporaryDirectory(prefix='vimal-code-packaged-') as directory:
             directory=Path(directory);env=os.environ.copy();tokens={}
             for name in ('admin','metrics','upstream','deploy'):
                 tokens[name]=secrets.token_hex(32)
@@ -46,7 +46,7 @@ def main():
                     with urllib.request.urlopen(req,timeout=5) as response:return response.status,response.read()
                 except urllib.error.HTTPError as error:return error.code,error.read()
             with (directory/'app.log').open('w') as log:
-                process=subprocess.Popen([java,'-Xmx512m','-jar',str(ROOT/'target/subscription-meter-0.1.0.jar'),'--server.address=127.0.0.1'],cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT)
+                process=subprocess.Popen([java,'-Xmx512m','-jar',str(ROOT/'target/vimal-code-0.1.0.jar'),'--server.address=127.0.0.1'],cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT)
                 for attempt in range(90):
                     if process.poll() is not None:raise RuntimeError('Packaged application exited before readiness')
                     try:

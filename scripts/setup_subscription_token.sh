@@ -12,7 +12,7 @@ else
 fi
 
 umask 077
-CLAUDE_CONFIG_DIR="$HOME/.config/subscription-meter-claude"
+CLAUDE_CONFIG_DIR="$HOME/.config/vimal-code-claude"
 export CLAUDE_CONFIG_DIR
 mkdir -p "$CLAUDE_CONFIG_DIR"
 chmod 700 "$CLAUDE_CONFIG_DIR"

@@ -30,21 +30,21 @@ jobs:
           ARCHIVE_INTEGRATION: '1'
         run: python3 -m unittest -v scripts/tests/test_archive_integration.py
       - name: Start isolated PostgreSQL for accounting regressions
-        run: docker compose -p control-usage-test -f compose.audit-test.yaml up -d --wait --wait-timeout 60 postgres
+        run: docker compose -p vimal-code-test -f compose.audit-test.yaml up -d --wait --wait-timeout 60 postgres
       - name: Verify PostgreSQL accounting query and reconciliation
         env:
           AUDIT_INTEGRATION: 'true'
         run: mvn --batch-mode --no-transfer-progress -Dtest=AccountingPostgresTest,RequestSearchPostgresTest,PersistentSessionPostgresTest,UsageReconcilerPostgresTest,AuditProjectorPostgresTest test
       - name: Remove isolated PostgreSQL
         if: always()
-        run: docker compose -p control-usage-test -f compose.audit-test.yaml down -v
+        run: docker compose -p vimal-code-test -f compose.audit-test.yaml down -v
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.x'
           cache: false
       - run: go test -race deploy/coder-cd/main.go deploy/coder-cd/main_test.go
       - run: bash -n scripts/receive_release.sh
-      - run: docker build --label org.opencontainers.image.revision=${{ github.sha }} -t control-usage:ci .
+      - run: docker build --label org.opencontainers.image.revision=${{ github.sha }} -t vimal-code:ci .
       - uses: actions/upload-artifact@v4
         if: always()
         with:

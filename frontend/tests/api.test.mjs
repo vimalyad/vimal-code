@@ -35,7 +35,7 @@ test('expired sessions clear CSRF and signal the shell; failed login does not di
     await assert.rejects(api('/portal/api/login', { method: 'POST', body: '{}' }));
     assert.deepEqual(events, []);
     await assert.rejects(api('/admin/status'));
-    assert.deepEqual(events, ['control-usage:session-expired']);
+    assert.deepEqual(events, ['vimal-code:session-expired']);
     globalThis.fetch = async (_, options) => { assert.equal(options.headers.get('X-CSRF-Token'), ''); return new Response(null, { status: 204 }); };
     assert.equal(await api('/portal/api/logout', { method: 'POST', body: '{}' }), undefined);
   } finally { globalThis.fetch = original; globalThis.window = oldWindow; }

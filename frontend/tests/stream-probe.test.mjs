@@ -34,7 +34,7 @@ test('a broken stream cancels the reader and cannot produce a complete result', 
 
 test('deployment profile requires all 71 events over the longer interval and reports the release', async () => {
   const chunks = Array.from({ length: 71 }, (_, i) => `data: ${JSON.stringify({ sequence: i, total: 71, serverElapsedMs: i * 500, complete: i === 70 })}\n\n`);
-  const res = response(chunks); res.headers.set('x-control-usage-release', 'a'.repeat(40));
+  const res = response(chunks); res.headers.set('x-vimal-code-release', 'a'.repeat(40));
   let now = 100;
   const result = await readProbe(res, 0, () => {}, () => { const at = now; now += 500; return at; }, 'deployment');
   assert.equal(result.events, 71); assert.equal(result.serverSpanMs, 35000);
@@ -48,6 +48,6 @@ test('deployment profile requires all 71 events over the longer interval and rep
 
 test('malformed completion flags are rejected and an arbitrary release header is not shown', async () => {
   await assert.rejects(readProbe(response([event(0).replace('"complete":false','"complete":"false"')]), 0, () => {}), /unordered/);
-  const res=response(Array.from({length:16},(_,i)=>event(i)));res.headers.set('x-control-usage-release','unexpected content');
+  const res=response(Array.from({length:16},(_,i)=>event(i)));res.headers.set('x-vimal-code-release','unexpected content');
   assert.equal((await readProbe(res, 0, () => {}, () => 3500)).release, null);
 });

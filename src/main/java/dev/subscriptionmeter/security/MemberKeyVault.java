@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class MemberKeyVault {
+    /** Part of the key of every saved member key: changing it makes them unreadable. */
     private static final String CONTEXT = "control-usage-member-key-v1:";
     private final SecureRandom random = new SecureRandom();
     private final SecretKeySpec key;

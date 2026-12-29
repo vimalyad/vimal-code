@@ -76,7 +76,7 @@ class StreamProbeControllerTest {
             assertThat(event.path("complete").asBoolean()).isEqualTo(i==70);
         }
         verify(response,times(71)).flushBuffer();assertThat(state.active()).isZero();
-        assertThat(response.getHeader("X-Control-Usage-Release")).isEqualTo(release);
+        assertThat(response.getHeader("X-Vimal-Code-Release")).isEqualTo(release);
     }
     @Test void arbitraryProfilesCannotChangeBoundsOrReserveCapacity() {
         var state=new DeploymentState();var controller=new StreamProbeController(state,millis->{},System::nanoTime);

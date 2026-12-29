@@ -22,8 +22,8 @@ public class AdminActionAudit {
     public void record(HttpServletRequest request, String action, String target, Map<String, ?> details) {
         String actor = actor(request);
         var safe = new LinkedHashMap<String, Object>(details);
-        // A diagnostic client label, not an authentication assertion.
-        safe.put("client", "mcp".equals(request.getHeader("X-Control-Usage-Client")) ? "mcp" : "dashboard_or_api");
+        // A diagnostic client label, not an authentication assertion. MCP bridges built before the rename send the second header.
+        safe.put("client", "mcp".equals(request.getHeader("X-Vimal-Code-Client")) || "mcp".equals(request.getHeader("X-Control-Usage-Client")) ? "mcp" : "dashboard_or_api");
         accounting.log(actor, action, target, safe);
     }
 }

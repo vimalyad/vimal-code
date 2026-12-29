@@ -1,13 +1,13 @@
 {
   "mcpServers": {
-    "control-usage-admin": {
+    "vimal-code-admin": {
       "command": "/absolute/path/to/node",
-      "args": ["/absolute/path/to/subscription-meter/mcp/dist/index.js"],
+      "args": ["/absolute/path/to/vimal-code/mcp/dist/index.js"],
       "env": {
-        "CONTROL_USAGE_URL": "https://YOUR_CURRENT_PLATFORM_HOST",
-        "CONTROL_USAGE_MCP_SESSION_FILE": "/absolute/path/to/subscription-meter/secrets/mcp-session.json",
-        "CONTROL_USAGE_MCP_WRITES": "true",
-        "CONTROL_USAGE_MCP_CONTENT": "false"
+        "VIMAL_CODE_URL": "https://YOUR_CURRENT_PLATFORM_HOST",
+        "VIMAL_CODE_MCP_SESSION_FILE": "/absolute/path/to/vimal-code/secrets/mcp-session.json",
+        "VIMAL_CODE_MCP_WRITES": "true",
+        "VIMAL_CODE_MCP_CONTENT": "false"
       }
     }
   }

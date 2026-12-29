@@ -39,7 +39,7 @@ class WorkClassifierTest {
     }
     @Test void missingAmbiguousMalformedOversizedOrUnrecognizedEvidenceStaysUnknown(){
         for(String document:List.of("", "{\"messages\":[", "{\"messages\":[]} {}", "{\"messages\":[],\"messages\":[]}",
-                "{\"messages\":[],\"input\":\"debug this crash\"}", body(List.of(user("CONTROL_USAGE_OK"))),
+                "{\"messages\":[],\"input\":\"debug this crash\"}", body(List.of(user("VIMAL_CODE_OK"))),
                 body(List.of(user(List.of(Map.of("type","tool_result","content","debug this crash"))))),
                 body(List.of(user("<system-reminder>debug this crash"))),
                 " ".repeat(WorkClassifier.MAX_BODY_CHARS+1))){

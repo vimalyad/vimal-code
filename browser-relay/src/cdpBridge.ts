@@ -46,7 +46,7 @@ export class CdpBridge {
   private async command(method: string, params: any, sessionId?: string): Promise<any> {
     switch (method) {
       case 'Browser.getVersion':
-        return { protocolVersion: '1.3', product: 'Chrome/ControlUsageRelay', revision: '', userAgent: 'ControlUsageRelay/1', jsVersion: '' };
+        return { protocolVersion: '1.3', product: 'Chrome/VimalCodeRelay', revision: '', userAgent: 'VimalCodeRelay/1', jsVersion: '' };
       case 'Browser.setDownloadBehavior':
       case 'Browser.close':
         return {};

@@ -8,7 +8,7 @@ services:
       file: compose.yaml
       service: app
     profiles: [bluegreen]
-    image: ${BLUE_IMAGE:-control-usage-unconfigured}
+    image: ${BLUE_IMAGE:-vimal-code-unconfigured}
     build: !reset null
     ports: !override ["127.0.0.1:8183:8180"]
     environment:
@@ -35,7 +35,7 @@ services:
       file: compose.yaml
       service: app
     profiles: [bluegreen]
-    image: ${GREEN_IMAGE:-control-usage-unconfigured}
+    image: ${GREEN_IMAGE:-vimal-code-unconfigured}
     build: !reset null
     ports: !override ["127.0.0.1:8184:8180"]
     environment:
@@ -59,7 +59,7 @@ services:
   # The only container given the real OpenAI key. Shared service with its own lifecycle:
   # app releases never recreate it; use scripts/deploy_broker.py. Not published on any host port.
   openai-broker:
-    image: ${BROKER_IMAGE:-control-usage-unconfigured}
+    image: ${BROKER_IMAGE:-vimal-code-unconfigured}
     profiles: [broker]
     restart: unless-stopped
     entrypoint: [java, -Xmx384m, -Dloader.main=dev.subscriptionmeter.broker.BrokerMain,
@@ -91,7 +91,7 @@ services:
   # Lets members' own agents use tabs they share in their Chrome (browser-extension/). Shared service:
   # scripts/deploy_browser_relay.py updates it after a release only when its code changed.
   browser-relay:
-    image: ${BROWSER_RELAY_IMAGE:-control-usage-unconfigured}
+    image: ${BROWSER_RELAY_IMAGE:-vimal-code-unconfigured}
     profiles: [browser]
     restart: unless-stopped
     working_dir: /relay
@@ -120,7 +120,7 @@ services:
   # One-off operator tool, never a running service: scripts/reconcile_usage.py runs it with the serving
   # release's image to rebuild usage for named interrupted requests. Dry run unless --apply is passed.
   usage-reconcile:
-    image: ${RECONCILE_IMAGE:-control-usage-unconfigured}
+    image: ${RECONCILE_IMAGE:-vimal-code-unconfigured}
     profiles: [reconcile]
     entrypoint: [java, -Xmx256m, -Dloader.main=dev.subscriptionmeter.reconcile.UsageReconcileMain,
                  -cp, /app/app.jar, org.springframework.boot.loader.launch.PropertiesLauncher]

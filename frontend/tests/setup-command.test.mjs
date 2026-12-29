@@ -31,13 +31,13 @@ function Invoke-WebRequest {
  [IO.File]::WriteAllText($OutFile, 'fixture')
 }
 function py { $global:pythonArgs = @($args); $global:LASTEXITCODE = 0 }
-& ([ScriptBlock]::Create($env:CONTROL_USAGE_TEST_COMMAND))
+& ([ScriptBlock]::Create($env:VIMAL_CODE_TEST_COMMAND))
 if ($pythonArgs[0] -ne '-3' -or $pythonArgs[1] -ne $downloadPath) { throw 'wrong Python invocation' }
-if (($pythonArgs[2..($pythonArgs.Length - 1)] -join ' ') -ne $env:CONTROL_USAGE_EXPECTED_FLAGS) { throw 'wrong installer arguments' }
+if (($pythonArgs[2..($pythonArgs.Length - 1)] -join ' ') -ne $env:VIMAL_CODE_EXPECTED_FLAGS) { throw 'wrong installer arguments' }
 if (Test-Path -LiteralPath $downloadPath) { throw 'temporary download remains' }
 `;
     const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', harness], {
-      env: { ...process.env, CONTROL_USAGE_TEST_COMMAND: command, CONTROL_USAGE_EXPECTED_FLAGS: flags.replaceAll("'", ''), PSModulePath: process.env.SystemRoot + '\\System32\\WindowsPowerShell\\v1.0\\Modules' }, encoding: 'utf8', timeout: 30000,
+      env: { ...process.env, VIMAL_CODE_TEST_COMMAND: command, VIMAL_CODE_EXPECTED_FLAGS: flags.replaceAll("'", ''), PSModulePath: process.env.SystemRoot + '\\System32\\WindowsPowerShell\\v1.0\\Modules' }, encoding: 'utf8', timeout: 30000,
     });
     assert.equal(result.status, 0, result.stderr);
   }

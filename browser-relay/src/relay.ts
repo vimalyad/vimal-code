@@ -126,7 +126,7 @@ export class Relay {
       const proto = local ? 'http' : 'https';
       const config = /^[A-Za-z0-9.:[\]-]+$/.test(host) ? { relayUrl: `${proto}://${host}${this.base}` } : {};
       const zip = zipFolder(this.options.extensionDir, { 'config.json': JSON.stringify(config, null, 2) + '\n' });
-      res.writeHead(200, { 'content-type': 'application/zip', 'content-disposition': 'attachment; filename="control-usage-browser.zip"', 'cache-control': 'no-store' });
+      res.writeHead(200, { 'content-type': 'application/zip', 'content-disposition': 'attachment; filename="vimal-code-browser.zip"', 'cache-control': 'no-store' });
       return void res.end(zip);
     }
     json(res, 404, { error: 'not found' });

@@ -51,6 +51,8 @@ public class StreamProbeController {
             response.setCharacterEncoding("UTF-8");
             response.setHeader("Cache-Control","no-store, no-transform");
             response.setHeader("X-Accel-Buffering","no");
+            response.setHeader("X-Vimal-Code-Release",release);
+            // Stream probes in tabs opened before an update still read the original header.
             response.setHeader("X-Control-Usage-Release",release);
             var output=response.getOutputStream();
             long start=nanoTime.getAsLong();

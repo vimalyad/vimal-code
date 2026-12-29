@@ -55,7 +55,7 @@ def main():
         target=monitor.REPORT_DIR/'recovery.json'
         deploy.write_json(target,result)
         target.chmod(0o644) # Sanitized report only; gateway reads this mounted file.
-        print('Hourly control-usage review: '+result['status']+'; action='+result['action'])
+        print('Hourly vimal-code review: '+result['status']+'; action='+result['action'])
         # No restart loops, schema changes, credential rotation, arbitrary commands or untested code deployment.
 
 if __name__=='__main__':main()

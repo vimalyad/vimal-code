@@ -270,13 +270,13 @@ def main():
         with temporary.open('w') as stream: json.dump(result, stream, separators=(',', ':'), allow_nan=False)
         temporary.chmod(0o644)  # Fixed, sanitized metadata readable by the app's read-only mount.
         os.replace(temporary, target)
-        for transition in transitions: print('control-usage operations ' + transition, flush=True)
+        for transition in transitions: print('vimal-code operations ' + transition, flush=True)
         try: notify(transitions)
-        except Exception as failure: print('control-usage operations alert not delivered: ' + type(failure).__name__, flush=True)
-        print('control-usage operations status=' + result['status'], flush=True)
+        except Exception as failure: print('vimal-code operations alert not delivered: ' + type(failure).__name__, flush=True)
+        print('vimal-code operations status=' + result['status'], flush=True)
 
 if __name__ == '__main__':
     try: main()
     except Exception:
-        print('control-usage operations collection failed; report freshness will show unavailable', flush=True)
+        print('vimal-code operations collection failed; report freshness will show unavailable', flush=True)
         raise SystemExit(1)

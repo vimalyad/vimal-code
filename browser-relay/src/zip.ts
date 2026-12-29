@@ -3,7 +3,7 @@ import { join, relative, sep } from 'node:path';
 import { crc32 } from 'node:zlib';
 
 /** A plain (stored) zip of a folder plus extra files: enough for Chrome's "Load unpacked" after extracting. */
-export function zipFolder(root: string, extra: Record<string, string> = {}, prefix = 'control-usage-browser/'): Buffer {
+export function zipFolder(root: string, extra: Record<string, string> = {}, prefix = 'vimal-code-browser/'): Buffer {
   const files: [string, Buffer][] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir).sort()) {

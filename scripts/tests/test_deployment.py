@@ -133,8 +133,8 @@ class DeploymentTests(unittest.TestCase):
         deploy=load("blue_green")
         self.assertTrue(deploy.is_immutable_image("sha256:"+"a"*64))
         self.assertTrue(deploy.is_immutable_image("ghcr.io/vimalyad/vimal-code@sha256:"+"b"*64))
-        for image in (None,"latest","control-usage:latest","ghcr.io/vimalyad/vimal-code:main",
-                      "sha256:"+"a"*12,"sha256:"+"A"*64,"other.example/control-usage@sha256:"+"a"*64):
+        for image in (None,"latest","vimal-code:latest","ghcr.io/vimalyad/vimal-code:main",
+                      "sha256:"+"a"*12,"sha256:"+"A"*64,"other.example/vimal-code@sha256:"+"a"*64):
             with self.subTest(image=image):
                 self.assertFalse(deploy.is_immutable_image(image))
                 with patch.object(deploy,"run") as run:
@@ -182,7 +182,7 @@ class DeploymentTests(unittest.TestCase):
         with patch.object(deploy,"compose",side_effect=[SimpleNamespace(stdout="broker"),SimpleNamespace(stdout="worker")]),patch.object(deploy,"run",side_effect=inspect):
             deploy.verify_shared_audit(manifest,env)
         with self.assertRaises(ValueError):
-            deploy.release_env({"slots":{"blue":{"image":"control-usage:latest","sha":"b"*40}}})
+            deploy.release_env({"slots":{"blue":{"image":"vimal-code:latest","sha":"b"*40}}})
 
     def test_audit_cohort_defaults_jdbc_and_pins_kafka_worker(self):
         deploy=load("blue_green")

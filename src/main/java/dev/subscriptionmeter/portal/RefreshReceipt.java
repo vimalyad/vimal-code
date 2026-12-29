@@ -10,6 +10,7 @@ import javax.crypto.spec.*;
 final class RefreshReceipt {
     private static final SecureRandom RANDOM=new SecureRandom();
     private static Cipher cipher(int mode,String token,byte[] nonce)throws GeneralSecurityException{
+        // The prefix is part of the key of receipts already stored; changing it breaks renewals in progress.
         byte[] key=MessageDigest.getInstance("SHA-256").digest(("control-usage-refresh-receipt-v1:"+token).getBytes(StandardCharsets.UTF_8));
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(mode,new SecretKeySpec(key,"AES"),new GCMParameterSpec(128,nonce));

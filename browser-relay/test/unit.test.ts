@@ -99,8 +99,8 @@ it('names public relays with https in the download, local ones with http', async
   try {
     const config = async (host?: string) => {
       const zip = Buffer.from(await (await fetch(`http://127.0.0.1:${port}/browser/extension.zip`, { headers: host ? { 'x-forwarded-host': host, 'x-forwarded-proto': 'http' } : {} })).arrayBuffer());
-      const at = zip.indexOf('control-usage-browser/config.json');
-      const start = at + 'control-usage-browser/config.json'.length, size = zip.readUInt32LE(at - 30 + 18);
+      const at = zip.indexOf('vimal-code-browser/config.json');
+      const start = at + 'vimal-code-browser/config.json'.length, size = zip.readUInt32LE(at - 30 + 18);
       void inflateRawSync;
       return JSON.parse(zip.subarray(start, start + size).toString());
     };

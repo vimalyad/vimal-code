@@ -16,7 +16,7 @@ WORKDIR /app
 COPY --from=relay /usr/local/bin/node /usr/local/bin/node
 COPY --from=relay /relay /relay
 COPY --from=extension /extension /relay/extension
-COPY target/subscription-meter-0.1.0.jar /app/app.jar
+COPY target/vimal-code-0.1.0.jar /app/app.jar
 USER 10001:10001
 EXPOSE 8180
 # G1 is explicit: in a small container Java picks the serial collector, whose full collections stopped every stream for

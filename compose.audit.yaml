@@ -64,7 +64,7 @@ services:
       audit-kafka: {condition: service_healthy}
     mem_limit: 256m
   audit-group-init:
-    image: ${AUDIT_WORKER_IMAGE:-control-usage-unconfigured}
+    image: ${AUDIT_WORKER_IMAGE:-vimal-code-unconfigured}
     profiles: [audit-bootstrap]
     entrypoint: [java, -Xmx128m, -Dloader.main=dev.subscriptionmeter.messaging.AuditWorkerMain,
                  -cp, /app/app.jar, org.springframework.boot.loader.launch.PropertiesLauncher]
@@ -81,7 +81,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
   audit-worker:
-    image: ${AUDIT_WORKER_IMAGE:-control-usage-unconfigured}
+    image: ${AUDIT_WORKER_IMAGE:-vimal-code-unconfigured}
     profiles: [audit]
     restart: on-failure:5
     entrypoint: [java, -Xmx512m, -Dloader.main=dev.subscriptionmeter.messaging.AuditWorkerMain,

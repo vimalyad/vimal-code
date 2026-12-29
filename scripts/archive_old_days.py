@@ -27,7 +27,7 @@ WORK = Path(os.environ.get('CONTROL_USAGE_ARCHIVE_WORK', '/home/coder/control-us
 # Always the crypt remote; never the plain gdrive: remote underneath it.
 REMOTE = 'archive:days'
 EXPORTER = 'archive_old_days/1'
-FORMAT = 'control-usage-day-archive/1'
+FORMAT = 'control-usage-day-archive/1'  # Written into every existing archive; restores check it.
 PAYLOAD_COLUMNS = ('request_headers', 'request_body', 'response_headers', 'response_body', 'body_manifest')
 TABLES = ('request_details', 'request_events', 'capture_blobs')
 EXIT_SKIPPED = 3

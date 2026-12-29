@@ -304,7 +304,7 @@ class VirtualKeyRequestFlowTest {
                 String adminKey = issueAdminDirect(admin, DIRECT_FORM);
                 String adminId = read(ADMIN_DIRECT, admin).get(0).path("id").asString();
                 String adminOwner = directKeys.owner(adminKey).orElseThrow();
-                var internal = store.create("Meridian QC Other", "other", memberId, null, null, null, 100, null, "synthetic");
+                var internal = store.create("Weekly reports other", "other", memberId, null, null, null, 100, null, "synthetic");
                 String adminResponses = "/api/v1/responses", adminEmbeddings = "/api/v1/embeddings";
                 String prompt = "{\"model\":\"gpt-6-luna\",\"input\":\"" + adminKey + "\"}";
                 String vectorsBody = "{\"model\":\"text-embedding-3-small\",\"input\":[\"one\",\"two\"],\"dimensions\":3}";

@@ -9,10 +9,10 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 /** Opt-in against an isolated test PostgreSQL database, never the application database. */
-@EnabledIfEnvironmentVariable(named="CONTROL_USAGE_POSTGRES_TEST_URL",matches="jdbc:postgresql:.*")
+@EnabledIfEnvironmentVariable(named="VIMAL_CODE_POSTGRES_TEST_URL",matches="jdbc:postgresql:.*")
 class PostgresCoordinationTest extends CoordinationTest {
     @Override Fixture fixture() {
-        String url=System.getenv("CONTROL_USAGE_POSTGRES_TEST_URL");
+        String url=System.getenv("VIMAL_CODE_POSTGRES_TEST_URL");
         String schema="test_"+UUID.randomUUID().toString().replace("-","");
         var admin=new JdbcTemplate(new DriverManagerDataSource(url,"meter",""));
         admin.execute("CREATE SCHEMA "+schema);

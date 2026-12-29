@@ -67,7 +67,7 @@ def bootstrap(args):
     if not args.allow_admission_pause:
         raise RuntimeError("First handoff pauses new requests while existing streams finish plus a quiet60-second window. Explicit --allow-admission-pause required.")
     if not re.fullmatch(r"[0-9a-f]{40}",args.sha) or not deploy.is_immutable_image(args.image):
-        raise ValueError("Full SHA and immutable control-usage image digest required")
+        raise ValueError("Full SHA and immutable vimal-code image digest required")
     if not args.caddy_sse_verified:
         raise RuntimeError("Pinned edge reload/SSE fixture must pass before --caddy-sse-verified")
     deploy.STATE.mkdir(exist_ok=True)

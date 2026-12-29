@@ -1,4 +1,4 @@
-name: Release control-usage
+name: Release vimal-code
 on:
   push:
     branches: [main]
@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: control-usage-production
+  group: vimal-code-production
   cancel-in-progress: false
 jobs:
   windows-setup:
@@ -56,7 +56,7 @@ jobs:
       - run: go test -race deploy/coder-cd/main.go deploy/coder-cd/main_test.go
       - run: bash -n scripts/receive_release.sh
       - name: Start isolated audit dependencies
-        run: docker compose -p control-usage-test -f compose.audit-test.yaml up -d --wait --wait-timeout 120
+        run: docker compose -p vimal-code-test -f compose.audit-test.yaml up -d --wait --wait-timeout 120
       - name: Verify replay, safety and concurrent streaming
         env:
           AUDIT_INTEGRATION: 'true'
@@ -66,7 +66,7 @@ jobs:
         run: python3 scripts/tests/isolated_deployment.py
       - name: Remove isolated audit dependencies
         if: always()
-        run: docker compose -p control-usage-test -f compose.audit-test.yaml down -v
+        run: docker compose -p vimal-code-test -f compose.audit-test.yaml down -v
       # The production workspace is arm64; amd64 is kept so the image also runs elsewhere.
       - uses: docker/setup-qemu-action@v3
         with:
@@ -125,7 +125,7 @@ jobs:
           PULL_TOKEN: ${{ github.token }}
         run: |
           umask 077
-          token_file=$(mktemp "$RUNNER_TEMP/control-usage-token.XXXXXX")
+          token_file=$(mktemp "$RUNNER_TEMP/vimal-code-token.XXXXXX")
           trap 'rm -f "$token_file"' EXIT
           printf '%s' "$AUTOMATION_TOKEN" > "$token_file"
           unset AUTOMATION_TOKEN

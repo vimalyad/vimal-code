@@ -5,13 +5,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { config, session, HttpAdminApi } from '../dist/api.js';
 const token='a'.repeat(43), csrf='c'.repeat(64), base='https://control.example';
-async function fixture(){const dir=await mkdtemp(join(tmpdir(),'control-usage-mcp-test-'));const path=join(dir,'session');await writeFile(path,JSON.stringify({version:1,origin:base,session:token}),{mode:0o600});return {settings:{origin:base,sessionFile:path,writes:true,content:false},dir,path,close:()=>rm(dir,{recursive:true,force:true})};}
+async function fixture(){const dir=await mkdtemp(join(tmpdir(),'vimal-code-mcp-test-'));const path=join(dir,'session');await writeFile(path,JSON.stringify({version:1,origin:base,session:token}),{mode:0o600});return {settings:{origin:base,sessionFile:path,writes:true,content:false},dir,path,close:()=>rm(dir,{recursive:true,force:true})};}
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
 
 test('configuration rejects insecure origins, paths and ambiguous flags',()=>{
- for(const url of ['http://control.example','https://u:p@control.example','https://control.example/gateway','https://control.example/?secret=a'])assert.throws(()=>config({CONTROL_USAGE_URL:url,CONTROL_USAGE_MCP_SESSION_FILE:'/private/session'}));
- assert.throws(()=>config({CONTROL_USAGE_URL:base,CONTROL_USAGE_MCP_SESSION_FILE:'relative'}));
- assert.throws(()=>config({CONTROL_USAGE_URL:base,CONTROL_USAGE_MCP_SESSION_FILE:'/private/session',CONTROL_USAGE_MCP_WRITES:'yes'}));
+ for(const url of ['http://control.example','https://u:p@control.example','https://control.example/gateway','https://control.example/?secret=a'])assert.throws(()=>config({VIMAL_CODE_URL:url,VIMAL_CODE_MCP_SESSION_FILE:'/private/session'}));
+ assert.throws(()=>config({VIMAL_CODE_URL:base,VIMAL_CODE_MCP_SESSION_FILE:'relative'}));
+ assert.throws(()=>config({VIMAL_CODE_URL:base,VIMAL_CODE_MCP_SESSION_FILE:'/private/session',VIMAL_CODE_MCP_WRITES:'yes'}));
+});
+test('configurations from before the rename keep working, and the current names win',()=>{
+ const earlier={CONTROL_USAGE_URL:base,CONTROL_USAGE_MCP_SESSION_FILE:'/private/session',CONTROL_USAGE_MCP_WRITES:'true',CONTROL_USAGE_MCP_CONTENT:'true'};
+ assert.deepEqual(config(earlier),{origin:base,sessionFile:'/private/session',writes:true,content:true});
+ assert.deepEqual(config({...earlier,VIMAL_CODE_URL:'https://new.example',VIMAL_CODE_MCP_WRITES:'false'}),{origin:'https://new.example',sessionFile:'/private/session',writes:false,content:true});
+ assert.throws(()=>config({...earlier,CONTROL_USAGE_MCP_WRITES:'yes'}),/true or false/);
 });
 test('credentials are private, origin-bound and reloaded; symlinks and unsafe modes fail',async()=>{
  const f=await fixture();try{
@@ -28,7 +34,7 @@ test('writes obtain fresh CSRF and send only one mutation with same credential',
   assert.deepEqual(await api.request('PATCH','/admin/requests/r/classification',{category:'testing'}),{saved:true});
   assert.equal(calls.length,2);assert.equal(calls[0].url,base+'/portal/api/session');assert.equal(calls[1].options.headers['X-CSRF-Token'],csrf);
   assert.equal(calls[1].options.headers.Cookie,'meter_session='+token);assert.equal(calls[1].options.redirect,'manual');
-  assert.equal(calls[1].options.headers['X-Control-Usage-Client'],'mcp');
+  assert.equal(calls[1].options.headers['X-Vimal-Code-Client'],'mcp');
   await assert.rejects(new HttpAdminApi({...f.settings,writes:false}).request('DELETE','/admin/members/m'),/disabled/);
  }finally{await f.close();}
 });

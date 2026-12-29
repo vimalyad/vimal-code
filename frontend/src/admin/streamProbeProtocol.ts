@@ -40,7 +40,7 @@ export async function readProbe(response: Response, started: number, onProgress:
     if (events !== expected.events || !complete || pending.trim()) throw new Error('The connection ended before all test events arrived.');
     const span = Math.max(0, last - first), serverSpan = serverLast - serverFirst;
     if (serverSpan < expected.minimumSpanMs) throw new Error('The streaming test did not cover the expected time interval.');
-    const release = response.headers.get('x-control-usage-release');
+    const release = response.headers.get('x-vimal-code-release') ?? response.headers.get('x-control-usage-release'); // An older release can still be serving or restored.
     return { events, firstEventMs: Math.round(first - started), totalMs: Math.round(clock() - started),
       release: release && /^[a-f0-9]{40}$/.test(release) ? release : null,
       deliverySpanMs: Math.round(span), serverSpanMs: Math.round(serverSpan), delivery: span >= serverSpan * .8 ? 'incremental' : span <= serverSpan * .2 ? 'buffered' : 'batched' };

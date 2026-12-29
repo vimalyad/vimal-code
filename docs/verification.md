@@ -1,7 +1,7 @@
 # Release verification — 2026-11-04
 
 All results below are isolated tests. No production member accounts, roles,
-credentials, gateway traffic, edge routes or BugPolice resources were changed.
+credentials, gateway traffic, edge routes or other projects' resources were changed.
 No real inference request was sent during this implementation.
 
 ## Audit stream experiment
@@ -11,7 +11,7 @@ observer and PostgreSQL projector with generated upstream bytes. Each response
 contains 53 SSE events, including split UTF-8, delivered in 113-byte input chunks.
 The test requires byte-identical client output, all events, complete capture,
 exact output-token totals and complete ledger projection. PostgreSQL and Kafka
-run in the local `control-usage-test` Docker project. The worker uses a bounded
+run in the local `vimal-code-test` Docker project. The worker uses a bounded
 connection pool and 16-record transaction batches.
 
 | Concurrent requests | Events | First forwarded bytes p95 | Request duration p95 | All results searchable |

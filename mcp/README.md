@@ -13,8 +13,8 @@ Adapt [client-config.example.json](client-config.example.json) to your trusted c
 configuration. Use absolute paths. The private session file is an expiring administrator
 credential bound to one HTTPS origin; never paste its contents into configuration or chat.
 
-The default process exposes 31 read/documentation tools. `CONTROL_USAGE_MCP_WRITES=true`
-adds six named administrative actions. `CONTROL_USAGE_MCP_CONTENT=true` separately adds
+The default process exposes 31 read/documentation tools. `VIMAL_CODE_MCP_WRITES=true`
+adds six named administrative actions. `VIMAL_CODE_MCP_CONTENT=true` separately adds
 two sensitive capture tools and enables summary text in `list_sessions` (39 tools with both switches). No provider inference, key issuance or generic command tool is exposed.
 
 Run `npm test --prefix mcp` for isolated protocol, schema and transport tests. The bridge is

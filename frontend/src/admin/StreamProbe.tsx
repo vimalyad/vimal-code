@@ -20,7 +20,7 @@ export default function StreamProbe() {
       const response = await fetch('/admin/operations/stream-probe?profile=' + selected, { method: 'POST', body: '{}',
         credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
         headers: { 'Content-Type': 'application/json', 'X-Portal-Request': '1', 'X-CSRF-Token': session.csrfToken } });
-      if (response.status === 401) { window.dispatchEvent(new Event('control-usage:session-expired')); throw new Error('Your session expired. Sign in again.'); }
+      if (response.status === 401) { window.dispatchEvent(new Event('vimal-code:session-expired')); throw new Error('Your session expired. Sign in again.'); }
       if (!response.ok) throw new Error(response.status === 429 ? 'Other streaming tests are running. Try again shortly.' : 'The streaming test could not start. Refresh your session and try again.');
       const measured = await readProbe(response, started, count => { if (current.current === controller) setEvents(count); }, () => performance.now(), selected);
       if (current.current === controller) setResult(measured);

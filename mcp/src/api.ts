@@ -6,18 +6,22 @@ export class SafeError extends Error {}
 export interface Config { origin: string; sessionFile: string; writes: boolean; content: boolean }
 export function origin(value: string): string {
   let url: URL;
-  try { url = new URL(value); } catch { throw new SafeError('Set CONTROL_USAGE_URL to the HTTPS site origin, without /gateway or /manage.'); }
+  try { url = new URL(value); } catch { throw new SafeError('Set VIMAL_CODE_URL to the HTTPS site origin, without /gateway or /manage.'); }
   if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash)
-    throw new SafeError('CONTROL_USAGE_URL must be an HTTPS origin without credentials, path, query or fragment.');
+    throw new SafeError('VIMAL_CODE_URL must be an HTTPS origin without credentials, path, query or fragment.');
   return url.origin;
 }
 export function config(env: NodeJS.ProcessEnv): Config {
-  const sessionFile = env.CONTROL_USAGE_MCP_SESSION_FILE || '';
-  if (!isAbsolute(sessionFile)) throw new SafeError('CONTROL_USAGE_MCP_SESSION_FILE must be an absolute path to a private session file.');
-  for (const key of ['CONTROL_USAGE_MCP_WRITES', 'CONTROL_USAGE_MCP_CONTENT'])
-    if (env[key] && !['true', 'false'].includes(env[key]!)) throw new SafeError(key + ' must be true or false.');
-  return { origin: origin(env.CONTROL_USAGE_URL || ''), sessionFile,
-    writes: env.CONTROL_USAGE_MCP_WRITES === 'true', content: env.CONTROL_USAGE_MCP_CONTENT === 'true' };
+  // Configurations saved before the product was renamed still use the CONTROL_USAGE_ names.
+  const setting = (name: string) => env['VIMAL_CODE_' + name] ?? env['CONTROL_USAGE_' + name] ?? '';
+  const flag = (name: string) => {
+    const value = setting(name);
+    if (value && !['true', 'false'].includes(value)) throw new SafeError('VIMAL_CODE_' + name + ' must be true or false.');
+    return value === 'true';
+  };
+  const sessionFile = setting('MCP_SESSION_FILE');
+  if (!isAbsolute(sessionFile)) throw new SafeError('VIMAL_CODE_MCP_SESSION_FILE must be an absolute path to a private session file.');
+  return { origin: origin(setting('URL')), sessionFile, writes: flag('MCP_WRITES'), content: flag('MCP_CONTENT') };
 }
 
 /** Credentials are re-read for each operation so private re-login needs no server restart. */
@@ -68,7 +72,7 @@ export class HttpAdminApi implements AdminApi {
       const response = await this.fetcher(this.settings.origin + path, {
         method, redirect: 'manual', signal: AbortSignal.timeout(15000),
         headers: { Cookie: 'meter_session=' + credential, Accept: 'application/json', 'X-Portal-Request': '1',
-          'X-Control-Usage-Client': 'mcp', ...(csrf ? { 'X-CSRF-Token': csrf } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+          'X-Vimal-Code-Client': 'mcp', ...(csrf ? { 'X-CSRF-Token': csrf } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
       if (!response.ok) {

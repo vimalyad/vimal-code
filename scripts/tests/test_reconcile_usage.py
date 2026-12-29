@@ -57,7 +57,7 @@ class ReconcileUsageTest(unittest.TestCase):
     def test_compose_service_runs_the_java_tool_with_the_release_image(self):
         compose = (ROOT / 'compose.bluegreen.yaml').read_text()
         block = compose.split('  usage-reconcile:\n', 1)[1].split('\nsecrets:', 1)[0]
-        self.assertIn('${RECONCILE_IMAGE:-control-usage-unconfigured}', block)
+        self.assertIn('${RECONCILE_IMAGE:-vimal-code-unconfigured}', block)
         self.assertIn('-Dloader.main=' + reconcile_usage.MAIN, block)
         self.assertIn('profiles: [reconcile]', block)
         self.assertNotIn('restart:', block)
