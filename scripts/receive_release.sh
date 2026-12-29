@@ -10,6 +10,8 @@ cd /home/coder/control-usage-deploy
 exec 9>deploy/state/receive.lock
 flock 9
 [[ -z "$(git status --porcelain --untracked-files=no)" ]] || { echo 'Deployment checkout has local modifications; refusing overwrite.' >&2; exit 1; }
+# The workspace points git at another account's login; this checkout has its own read-only key (core.sshCommand).
+unset GIT_SSH_COMMAND GIT_ASKPASS
 git fetch origin main
 # Only commits already present on trusted main can execute migrations/deployment code.
 git merge-base --is-ancestor "$release_sha" origin/main
