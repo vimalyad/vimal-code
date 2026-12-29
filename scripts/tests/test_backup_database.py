@@ -144,10 +144,10 @@ class BackupTest(unittest.TestCase):
             self.assertEqual(1, docker.call_count)
 
     def test_backup_needs_only_container_headroom_on_docker_filesystem(self):
-        with patch.object(backup, 'docker_storage_free', return_value=backup.RESTORE_CONTAINER_FREE), \
-                patch.object(backup.shutil, 'disk_usage', return_value=type('Disk', (), {'free': 80 * 1024**3})()):
+        roomy = patch.object(backup.shutil, 'disk_usage', return_value=type('Disk', (), {'free': 80 * 1024**3})())
+        with roomy, patch.object(backup, 'docker_storage_free', return_value=backup.RESTORE_CONTAINER_FREE):
             backup.capacity(20 * 1024**3)
-        with patch.object(backup, 'docker_storage_free', return_value=backup.RESTORE_CONTAINER_FREE - 1):
+        with roomy, patch.object(backup, 'docker_storage_free', return_value=backup.RESTORE_CONTAINER_FREE - 1):
             with self.assertRaisesRegex(RuntimeError, 'Docker storage'):
                 backup.capacity(1024)
 

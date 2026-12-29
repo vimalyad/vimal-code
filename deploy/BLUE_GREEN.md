@@ -33,7 +33,7 @@ A sample manifest structure (replace placeholders before use):
   "phase": "stable",
   "active": "blue",
   "slots": {
-    "blue": {"sha": "FULL_GIT_SHA", "image": "ghcr.io/vimalkryadav/control-usage@sha256:IMAGE_DIGEST"}
+    "blue": {"sha": "FULL_GIT_SHA", "image": "ghcr.io/vimalyad/vimal-code@sha256:IMAGE_DIGEST"}
   }
 }
 ```
@@ -75,7 +75,7 @@ After the Kafka acceptance gates and worker readiness pass, record a reviewed au
 ```json
 "audit": {
   "transport": "kafka",
-  "workerImage": "ghcr.io/vimalkryadav/control-usage@sha256:IMAGE_DIGEST",
+  "workerImage": "ghcr.io/vimalyad/vimal-code@sha256:IMAGE_DIGEST",
   "contractVersion": 1,
   "topic": "control-usage.audit.v1",
   "group": "control-usage-audit-v1",

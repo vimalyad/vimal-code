@@ -24,7 +24,8 @@ Laptop B Chrome ─┼──► relay (/browser on the platform) ◄── MCP o
 ## Install the extension (each laptop)
 
 1. Download `https://YOUR_PLATFORM_HOST/browser/extension.zip` and unzip it. The download already
-   names your relay.
+   names your relay. If you use a [permanent address](permanent-address.md), enter it as the
+   **Relay address** in step 3, followed by `/browser`.
 2. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and select the
    unzipped `control-usage-browser` folder.
 3. Open the extension’s **Settings**, paste your member key (the key Claude Code uses with the gateway),

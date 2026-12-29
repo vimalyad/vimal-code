@@ -132,8 +132,8 @@ class DeploymentTests(unittest.TestCase):
     def test_immutable_image_types_reject_tags_and_other_registries(self):
         deploy=load("blue_green")
         self.assertTrue(deploy.is_immutable_image("sha256:"+"a"*64))
-        self.assertTrue(deploy.is_immutable_image("ghcr.io/vimalkryadav/control-usage@sha256:"+"b"*64))
-        for image in (None,"latest","control-usage:latest","ghcr.io/vimalkryadav/control-usage:main",
+        self.assertTrue(deploy.is_immutable_image("ghcr.io/vimalyad/vimal-code@sha256:"+"b"*64))
+        for image in (None,"latest","control-usage:latest","ghcr.io/vimalyad/vimal-code:main",
                       "sha256:"+"a"*12,"sha256:"+"A"*64,"other.example/control-usage@sha256:"+"a"*64):
             with self.subTest(image=image):
                 self.assertFalse(deploy.is_immutable_image(image))
@@ -155,13 +155,19 @@ class DeploymentTests(unittest.TestCase):
             with self.subTest(changed=changed),patch.object(deploy,"run",return_value=SimpleNamespace(stdout=json.dumps([{**inspected,**changed}]))):
                 with self.assertRaises(RuntimeError):deploy.prepare_image(image,sha)
 
-    def test_registry_digest_preparation_still_pulls_and_checks_revision(self):
-        deploy=load("blue_green");image="ghcr.io/vimalkryadav/control-usage@sha256:"+"a"*64;sha="b"*40
-        inspected={"Config":{"Labels":{"org.opencontainers.image.revision":sha,"dev.control-usage.audit-contract":"1"}}}
-        with patch.object(deploy,"run",side_effect=[SimpleNamespace(stdout=""),SimpleNamespace(stdout=json.dumps([inspected]))]) as run:
-            deploy.prepare_image(image,sha,True)
-            self.assertEqual(run.call_args_list[0].args[0],["docker","pull",image])
-            self.assertEqual(run.call_args_list[1].args[0],["docker","image","inspect",image])
+    def test_registry_digest_is_pulled_only_when_absent_and_its_revision_checked(self):
+        deploy=load("blue_green");sha="b"*40
+        inspected=SimpleNamespace(stdout=json.dumps([{"Id":"sha256:"+"c"*64,"Config":{"Labels":{"org.opencontainers.image.revision":sha,"dev.control-usage.audit-contract":"1"}}}]))
+        for image in ("ghcr.io/vimalyad/vimal-code@sha256:"+"a"*64,"ghcr.io/vimalkryadav/control-usage@sha256:"+"a"*64):
+            inspect,pull=["docker","image","inspect",image],["docker","pull",image]
+            absent=subprocess.CalledProcessError(1,inspect)
+            with self.subTest(image=image),patch.object(deploy,"run",side_effect=[absent,inspected,inspected]) as run:
+                deploy.prepare_image(image,sha,True)
+                self.assertEqual([call.args[0] for call in run.call_args_list],[inspect,pull,inspect])
+            with self.subTest(present=image),patch.object(deploy,"run",return_value=inspected) as run:
+                deploy.prepare_image(image,sha,True)
+                self.assertNotIn(pull,[call.args[0] for call in run.call_args_list])
+                with self.assertRaises(RuntimeError):deploy.prepare_image(image,"d"*40)
 
     def test_local_worker_cohort_matches_running_image_id_and_contract(self):
         deploy=load("blue_green");image="sha256:"+"a"*64
@@ -181,7 +187,7 @@ class DeploymentTests(unittest.TestCase):
     def test_audit_cohort_defaults_jdbc_and_pins_kafka_worker(self):
         deploy=load("blue_green")
         self.assertEqual(deploy.release_env({})["METER_AUDIT_TRANSPORT"],"jdbc")
-        image="ghcr.io/vimalkryadav/control-usage@sha256:"+"a"*64
+        image="ghcr.io/vimalyad/vimal-code@sha256:"+"a"*64
         env=deploy.release_env({"audit":{"transport":"kafka","workerImage":image,"contractVersion":1}})
         self.assertEqual(env["AUDIT_WORKER_IMAGE"],image)
         self.assertEqual(env["METER_AUDIT_KAFKA_BOOTSTRAP_SERVERS"],"audit-kafka:9092")

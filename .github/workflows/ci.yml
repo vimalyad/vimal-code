@@ -1,7 +1,9 @@
 name: Application checks
 on:
-  push:
-  pull_request:
+  pull_request: # main is checked again by the release workflow before it deploys
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

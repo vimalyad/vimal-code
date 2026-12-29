@@ -366,7 +366,9 @@ bash /home/coder/control-usage-deploy/deploy/recover_workspace.sh
 
 The script reinstalls services and timers, starts the stack and prints the gateway status and public address. Check for HTTP 200, failed services and fresh health reports. If Docker data is missing, follow the restore procedures in `docs/operations.md` instead.
 
-A Quick Tunnel normally gets a new address. Share the verified address with members. They must rerun **Setup** with the new address and restart their clients. Update direct API base URLs too. For MCP, change `CONTROL_USAGE_URL`, sign in privately for the new origin and reconnect.
+If you set up a permanent address (`docs/permanent-address.md`), it follows the tunnel within about a minute and nobody has to change anything.
+
+Otherwise, a Quick Tunnel normally gets a new address. Share the verified address with members. They must rerun **Setup** with the new address and restart their clients. Update direct API base URLs too. For MCP, change `CONTROL_USAGE_URL`, sign in privately for the new origin and reconnect.
 
 ### Alerts
 

@@ -4,6 +4,8 @@ After=network-online.target docker.service
 Wants=network-online.target
 StartLimitIntervalSec=300
 StartLimitBurst=10
+# The public address belongs to this process and is lost when it ends. To restart on purpose, remove this line first.
+RefuseManualStop=yes
 
 [Service]
 Type=simple
@@ -14,6 +16,9 @@ ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate --loglevel info --me
 Restart=always
 RestartSec=10
 TimeoutStopSec=30
+OOMScoreAdjust=-1000
+CPUWeight=1000
+MemoryMin=64M
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict

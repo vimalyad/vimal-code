@@ -152,7 +152,7 @@ func run() error {
 	if flag.NArg() != 0 {
 		return errors.New("Unexpected arguments")
 	}
-	if !*probe && (!regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(*sha) || !regexp.MustCompile(`^ghcr\.io/vimalkryadav/control-usage@sha256:[0-9a-f]{64}$`).MatchString(*image)) {
+	if !*probe && (!regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(*sha) || !regexp.MustCompile(`^ghcr\.io/vimalyad/vimal-code@sha256:[0-9a-f]{64}$`).MatchString(*image)) {
 		return errors.New("Full main SHA and immutable control-usage GHCR digest required")
 	}
 	token, err := readToken(*tokenFile)
