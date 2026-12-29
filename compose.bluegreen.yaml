@@ -62,8 +62,9 @@ services:
     image: ${BROKER_IMAGE:-vimal-code-unconfigured}
     profiles: [broker]
     restart: unless-stopped
-    entrypoint: [java, -Xmx384m, -Dloader.main=dev.subscriptionmeter.broker.BrokerMain,
-                 -cp, /app/app.jar, org.springframework.boot.loader.launch.PropertiesLauncher]
+    # Images built before the product was renamed have the Java package's earlier name; they must still start.
+    entrypoint: [sh, -c, 'p=dev.vimalcode; grep -qaF dev/vimalcode/ /app/app.jar || p=dev.subscriptionmeter;
+      exec java -Xmx384m -Dloader.main=$$p.broker.BrokerMain -cp /app/app.jar org.springframework.boot.loader.launch.PropertiesLauncher "$$@"', sh]
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://timescaledb:5432/meter
       SPRING_DATASOURCE_USERNAME: meter
@@ -122,8 +123,9 @@ services:
   usage-reconcile:
     image: ${RECONCILE_IMAGE:-vimal-code-unconfigured}
     profiles: [reconcile]
-    entrypoint: [java, -Xmx256m, -Dloader.main=dev.subscriptionmeter.reconcile.UsageReconcileMain,
-                 -cp, /app/app.jar, org.springframework.boot.loader.launch.PropertiesLauncher]
+    # Images built before the product was renamed have the Java package's earlier name; they must still start.
+    entrypoint: [sh, -c, 'p=dev.vimalcode; grep -qaF dev/vimalcode/ /app/app.jar || p=dev.subscriptionmeter;
+      exec java -Xmx256m -Dloader.main=$$p.reconcile.UsageReconcileMain -cp /app/app.jar org.springframework.boot.loader.launch.PropertiesLauncher "$$@"', sh]
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://timescaledb:5432/meter
       SPRING_DATASOURCE_USERNAME: meter
