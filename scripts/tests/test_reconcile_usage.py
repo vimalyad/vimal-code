@@ -65,7 +65,7 @@ class ReconcileUsageTest(unittest.TestCase):
 
     def test_sudo_keeps_the_image_variable(self):
         calls = []
-        with mock.patch.dict(reconcile_usage.deploy.os.environ, {'CONTROL_USAGE_DOCKER_SUDO': '1'}), \
+        with mock.patch.dict(reconcile_usage.deploy.os.environ, {'VIMAL_CODE_DOCKER_SUDO': '1'}), \
                 mock.patch.object(reconcile_usage.deploy.subprocess, 'run', side_effect=lambda args, **kw: calls.append(args)):
             reconcile_usage.deploy.run(['docker', 'compose', 'run'])
         preserved = [a for a in calls[0] if a.startswith('--preserve-env=')][0]

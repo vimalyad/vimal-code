@@ -123,7 +123,7 @@ class MonitorTests(unittest.TestCase):
         def answers(lowest,current):
             def query(expression,at):
                 self.assertEqual(at,now)
-                self.assertIn('up{job="control-usage-audit-worker"} == 1',expression)
+                self.assertIn('up{job="vimal-code-audit-worker"} == 1',expression)
                 return lowest if 'min_over_time' in expression else current
             return query
         cases=[((0,0),'ok'),((900,30000),'ok'),  # a burst that drains is fine

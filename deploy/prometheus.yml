@@ -1,7 +1,7 @@
 global:
   scrape_interval: 15s
 scrape_configs:
-  - job_name: subscription-meter
+  - job_name: vimal-code
     metrics_path: /actuator/prometheus
     authorization:
       type: Bearer

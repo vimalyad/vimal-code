@@ -1,5 +1,5 @@
 [Unit]
-Description=Subscription Meter experimental Cloudflare Quick Tunnel
+Description=vimal-code Cloudflare Quick Tunnel
 After=network-online.target docker.service
 Wants=network-online.target
 StartLimitIntervalSec=300
@@ -11,7 +11,7 @@ RefuseManualStop=yes
 Type=simple
 User=coder
 Group=coder
-WorkingDirectory=/home/coder/subscription-meter
+WorkingDirectory=/home/coder
 ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate --loglevel info --metrics 127.0.0.1:20249 --url http://127.0.0.1:8182
 Restart=always
 RestartSec=10

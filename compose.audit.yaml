@@ -109,3 +109,6 @@ services:
     stop_grace_period: 30s
 volumes:
   audit-kafka-data:
+    # As in compose.yaml: always an existing volume, never a new empty one.
+    name: ${AUDIT_VOLUME:-vimal-code_audit-kafka-data}
+    external: true

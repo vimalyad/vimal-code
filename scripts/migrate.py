@@ -44,7 +44,7 @@ def main():
     args = parser.parse_args()
     sql = migration_sql(timescale=args.timescale)
     if args.apply:
-        prefix=["sudo","-n"] if os.environ.get("CONTROL_USAGE_DOCKER_SUDO")=="1" else []
+        prefix=["sudo","-n"] if os.environ.get("VIMAL_CODE_DOCKER_SUDO")=="1" else []
         subprocess.run(prefix+["docker", "compose", "exec", "-T", "timescaledb", "psql", "-X", "-U", "meter", "-d", "meter"],
                        cwd=ROOT, input=sql, text=True, check=True)
     else:

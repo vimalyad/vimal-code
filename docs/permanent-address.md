@@ -11,7 +11,7 @@ You need about five minutes. It is free and needs no card or domain.
 3. In the workspace terminal, run this and paste the token when asked:
 
 ```sh
-python3 /home/coder/control-usage-deploy/scripts/permanent_address.py --setup
+python3 /home/coder/vimal-code-deploy/scripts/permanent_address.py --setup
 ```
 
 If the account has no `workers.dev` name yet, the command asks you to choose one. It ends by printing the address. It never restarts the tunnel.
@@ -20,10 +20,10 @@ Then open the new address, sign in and use **Setup** there to get the new comman
 
 ## How it stays current
 
-`control-usage-permanent-address.timer` runs every minute. It asks the local tunnel for its address and contacts Cloudflare only when the address or `deploy/permanent-address.js` changed. `recover_workspace.sh` does the same and prints the address. After a change, allow about a minute. If an update fails, the service shows as failed and the next run tries again:
+`vimal-code-permanent-address.timer` runs every minute. It asks the local tunnel for its address and contacts Cloudflare only when the address or `deploy/permanent-address.js` changed. `recover_workspace.sh` does the same and prints the address. After a change, allow about a minute. If an update fails, the service shows as failed and the next run tries again:
 
 ```sh
-journalctl -u control-usage-permanent-address -n 20 --no-pager
+journalctl -u vimal-code-permanent-address -n 20 --no-pager
 ```
 
 The token is in `/home/coder/recovery/permanent-address/token`, readable only by `coder`. To replace it, run `--setup` again. To stop, disable the timer, delete that folder, delete the Worker in the Cloudflare dashboard and revoke the token.

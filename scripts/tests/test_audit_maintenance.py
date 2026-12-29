@@ -13,7 +13,7 @@ ROOT=Path(__file__).resolve().parents[2]
 
 class AuditMaintenanceScheduleTest(unittest.TestCase):
     def test_timer_runs_every_fifteen_minutes_and_catches_up(self):
-        timer=(ROOT/'deploy/control-usage-audit-maintenance.timer').read_text()
+        timer=(ROOT/'deploy/vimal-code-audit-maintenance.timer').read_text()
         self.assertIn('\nOnCalendar=*:0/15\n',timer)
         self.assertEqual(len(re.findall(r'^OnCalendar=',timer,re.M)),1)
         self.assertIn('\nPersistent=true\n',timer)
@@ -28,7 +28,7 @@ class AuditMaintenanceScheduleTest(unittest.TestCase):
         worker=(ROOT/'src/main/java/dev/vimalcode/messaging/AuditWorkerMain.java').read_text()
         self.assertIn('AuditCommittedPruner.SCHEDULED_HISTORY',worker)
         self.assertNotIn('Duration.ofDays(1)',worker)
-        service=(ROOT/'deploy/control-usage-audit-maintenance.service').read_text()
+        service=(ROOT/'deploy/vimal-code-audit-maintenance.service').read_text()
         self.assertIn('older than '+str(hours)+' hours',service)
 
 

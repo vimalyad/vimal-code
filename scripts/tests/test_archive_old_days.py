@@ -226,7 +226,7 @@ class ArchiveTest(unittest.TestCase):
 
     def test_only_the_encrypted_remote_is_used(self):
         with self.assertRaisesRegex(RuntimeError, 'only the encrypted archive'):
-            archive.rclone(['copy', 'local', 'gdrive:control-usage-archive'])
+            archive.rclone(['copy', 'local', 'gdrive:vimal-code-archive'])
         self.assertEqual(self.rclone_calls(), [])
 
     def test_deploy_in_progress_skips_the_run(self):
@@ -245,11 +245,11 @@ class ArchiveTest(unittest.TestCase):
 
     def test_nightly_unit_is_export_only(self):
         deploy = SCRIPTS.parent / 'deploy'
-        service = (deploy / 'control-usage-archive.service').read_text()
+        service = (deploy / 'vimal-code-archive.service').read_text()
         commands = [line for line in service.splitlines() if line.startswith('ExecStart=')]
-        self.assertEqual(commands, ['ExecStart=/usr/bin/python3 /home/coder/control-usage-deploy/scripts/archive_old_days.py --export'])
+        self.assertEqual(commands, ['ExecStart=/usr/bin/python3 /home/coder/vimal-code-deploy/scripts/archive_old_days.py --export'])
         self.assertIn('SuccessExitStatus=3', service)
-        timer = (deploy / 'control-usage-archive.timer').read_text()
+        timer = (deploy / 'vimal-code-archive.timer').read_text()
         for line in ('OnCalendar=*-*-* 02:30:00 UTC', 'RandomizedDelaySec=900', 'Persistent=true'):
             self.assertIn(line, timer)
 

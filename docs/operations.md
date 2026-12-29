@@ -22,7 +22,7 @@ A stop wipes the system disk: packages, services, timers and `/usr/local/bin`. `
 Docker's data, every login and all backups, survives. One command puts the rest back and can be repeated safely:
 
 ```bash
-bash /home/coder/control-usage-deploy/deploy/recover_workspace.sh
+bash /home/coder/vimal-code-deploy/deploy/recover_workspace.sh
 ```
 
 It prints the public address. A quick tunnel gets a new one after a stop, so members must update theirs unless
@@ -30,13 +30,13 @@ they use a [permanent address](permanent-address.md), which follows the tunnel b
 
 ## Continuous backup
 
-`control-usage-wal-receive.service` streams every database change to `/home/coder/control-usage-wal` as it
-happens. `control-usage-wal-ship.timer` copies finished files to `archive:db-wal/` every two minutes, reads
+`vimal-code-wal-receive.service` streams every database change to `/home/coder/vimal-code-wal` as it
+happens. `vimal-code-wal-ship.timer` copies finished files to `archive:db-wal/` every two minutes, reads
 each one back and compares it. PostgreSQL closes a file at least every two minutes while there is activity, so
-losing the whole disk costs about five minutes of data. `control-usage-wal-base.timer` stores a full
-physical copy in `archive:db-base/` every week, and `control-usage-wal-verify.timer` then restores
+losing the whole disk costs about five minutes of data. `vimal-code-wal-base.timer` stores a full
+physical copy in `archive:db-base/` every week, and `vimal-code-wal-verify.timer` then restores
 from the off-site copies alone, in a container without a network, and compares row counts with the live database.
-Off-site copies are never deleted. `control-usage-wal-clean.timer` removes local files over three days old each
+Off-site copies are never deleted. `vimal-code-wal-clean.timer` removes local files over three days old each
 day, but only after their off-site copies are read back and compared again; the newest base copy always stays. If the receiver is down, PostgreSQL holds up to 20 GB
 of changes for it; past that, take a new base copy (`continuous_backup.py base`).
 
@@ -49,13 +49,13 @@ workspace cannot send alerts about itself.
 
 ## Backups
 
-`control-usage-backup.timer` runs daily at 01:15 UTC, with up to five minutes of
-jitter. `control-usage-restore-check.timer` verifies the newest completed archive
+`vimal-code-backup.timer` runs daily at 01:15 UTC, with up to five minutes of
+jitter. `vimal-code-restore-check.timer` verifies the newest completed archive
 on Sundays at 02:15 UTC. Both timers catch up after downtime and serialize through
 a private file lock. The restore drill is limited to 1 GiB RAM and one CPU. The dump may run for
 up to 60 minutes and the drill's restore for up to 90 minutes.
 
-Archives stay in `/home/coder/control-usage-backups`, outside the repository and
+Archives stay in `/home/coder/vimal-code-backups`, outside the repository and
 public assets. The directory is mode 0700 and archives/manifests are mode 0600.
 Backups contain sensitive captured content, account password hashes and session
 hashes. They must never be committed, served, or attached to an issue. They are
@@ -84,7 +84,7 @@ The restore drill writes its isolated database to `restore-scratch/` inside the 
 
 The `growth_runway` check keeps up to a week of hourly samples of the database size and Docker filesystem free space (`deploy/operations/runway-history.json`) and alerts when either the backup database budget or a 10 GiB root-disk floor is projected to be reached within 14 days.
 
-A separate `control-usage-backup-capacity.timer` collects size-only database, archive, store and restore-filesystem observations every minute. It does not dump, restore or prune. Operations shows fixed ceilings, next-archive reservation, source timestamps and remaining space; the monitor warns at 80% usage or insufficient reserve. Archive size is the last completed archive, not a prediction. Reports older than three minutes are unknown. The health monitor itself retains its restricted permissions.
+A separate `vimal-code-backup-capacity.timer` collects size-only database, archive, store and restore-filesystem observations every minute. It does not dump, restore or prune. Operations shows fixed ceilings, next-archive reservation, source timestamps and remaining space; the monitor warns at 80% usage or insufficient reserve. Archive size is the last completed archive, not a prediction. Reports older than three minutes are unknown. The health monitor itself retains its restricted permissions.
 
 New backups use inventory version 3, covering audit operations/parts, pricing, administrator actions, schema fingerprint, coordination and authentication tables, including persistent login families and access/refresh tokens, in the same snapshot. Version 2 remains available for snapshots taken before the persistent-login migration. Restore selects the inventory version recorded in the manifest; older archives without a version still use the original inventory. A matching snapshot includes incomplete operations as they existed, without claiming unprojected Kafka records are in the dump.
 
@@ -96,11 +96,11 @@ anonymous data volume. Raw database stderr is suppressed because it may contain
 captured content; operational status contains only fixed fields and timestamps.
 
 ```sh
-cd /home/coder/control-usage-deploy
-CONTROL_USAGE_DOCKER_SUDO=1 python3 scripts/backup_database.py --verify
-CONTROL_USAGE_DOCKER_SUDO=1 python3 scripts/backup_database.py --verify-latest
-systemctl list-timers 'control-usage-*'
-journalctl -u control-usage-backup.service -u control-usage-restore-check.service
+cd /home/coder/vimal-code-deploy
+VIMAL_CODE_DOCKER_SUDO=1 python3 scripts/backup_database.py --verify
+VIMAL_CODE_DOCKER_SUDO=1 python3 scripts/backup_database.py --verify-latest
+systemctl list-timers 'vimal-code-*'
+journalctl -u vimal-code-backup.service -u vimal-code-restore-check.service
 ```
 
 `--verify` creates a backup then tests it. `--verify-latest` tests the newest
@@ -115,11 +115,11 @@ Timescale backup procedure: [logical backup and restore](https://github.com/time
 
 ## Off-site copies
 
-`control-usage-offsite-backup.timer` runs `scripts/offsite_backup.py` at 03:15 and
+`vimal-code-offsite-backup.timer` runs `scripts/offsite_backup.py` at 03:15 and
 15:15 UTC (up to five minutes of jitter, catching up after downtime). The 03:15 run
 picks up the backup that started at 01:15; the 15:15 run retries anything that
 failed overnight and otherwise does nothing. It is a separate unit, not a step of
-`control-usage-backup.service`, so a slow or failed upload never counts against
+`vimal-code-backup.service`, so a slow or failed upload never counts against
 the dump's time limit or marks the backup itself as failed.
 
 **What is copied.** Every completed backup in the backup directory (the same
@@ -138,7 +138,7 @@ source path, and the time of a passed restore drill, if any). The job writes
 nothing else and never touches `archive:days/`.
 
 **Encryption.** `archive:` is an rclone crypt remote over
-`gdrive:control-usage-archive` (Drive `drive.file` scope). Files are encrypted on
+`gdrive:vimal-code-archive` (Drive `drive.file` scope). Files are encrypted on
 the server before upload (names too, with rclone's default crypt settings); Google
 only stores ciphertext. The crypt password and salt are in the `coder` user's rclone
 config (`sudo -u coder rclone config file` prints its path) and in the owner's
@@ -151,7 +151,7 @@ through `archive:` (`rclone hashsum sha256 --download`) and compares it with the
 local SHA-256. A mismatch or transfer error marks that copy failed, the run exits
 non-zero, and the next run sends it again (`--ignore-times`, so a corrupt copy of
 the same size is replaced). Progress is kept in the private
-`/home/coder/control-usage-backups/offsite-state.json`, so reruns skip copies that
+`/home/coder/vimal-code-backups/offsite-state.json`, so reruns skip copies that
 are already verified and an interrupted upload is only re-checked, not resent.
 When a later restore drill passes, the two small manifests are refreshed off-site;
 the dump is not sent again. Local backups are only read: the job never deletes,
@@ -177,8 +177,8 @@ mkdir -m 0700 /home/coder/offsite-restore
 rclone copy archive:db-backups/<backup name>/ /home/coder/offsite-restore/ \
   --include '<backup name>.dump' --include '<backup name>.json'
 rclone hashsum sha256 /home/coder/offsite-restore/    # compare with offsite-manifest.json
-cd /home/coder/control-usage-deploy
-CONTROL_USAGE_DOCKER_SUDO=1 CONTROL_USAGE_BACKUP_DIR=/home/coder/offsite-restore \
+cd /home/coder/vimal-code-deploy
+VIMAL_CODE_DOCKER_SUDO=1 VIMAL_CODE_BACKUP_DIR=/home/coder/offsite-restore \
   python3 scripts/backup_database.py --verify-latest
 ```
 
@@ -192,9 +192,9 @@ directory: the archive would join local retention.
 Check a run by hand with:
 
 ```sh
-cd /home/coder/control-usage-deploy
-CONTROL_USAGE_BACKUP_DIR=/home/coder/control-usage-backups python3 scripts/offsite_backup.py
-journalctl -u control-usage-offsite-backup.service
+cd /home/coder/vimal-code-deploy
+VIMAL_CODE_BACKUP_DIR=/home/coder/vimal-code-backups python3 scripts/offsite_backup.py
+journalctl -u vimal-code-offsite-backup.service
 cat deploy/operations/offsite-backup.json
 ```
 
@@ -206,12 +206,12 @@ there; archives live in their private directory. After the reviewed code is on
 main and the release checkout has updated:
 
 ```sh
-cd /home/coder/control-usage-deploy
+cd /home/coder/vimal-code-deploy
 mkdir -p deploy/operations
 chmod 0755 deploy/operations
-sudo install -m 0644 deploy/control-usage-backup.service deploy/control-usage-backup.timer deploy/control-usage-restore-check.service deploy/control-usage-restore-check.timer deploy/control-usage-monitor.service deploy/control-usage-monitor.timer /etc/systemd/system/
+sudo install -m 0644 deploy/vimal-code-backup.service deploy/vimal-code-backup.timer deploy/vimal-code-restore-check.service deploy/vimal-code-restore-check.timer deploy/vimal-code-monitor.service deploy/vimal-code-monitor.timer /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now control-usage-backup.timer control-usage-restore-check.timer control-usage-monitor.timer
+sudo systemctl enable --now vimal-code-backup.timer vimal-code-restore-check.timer vimal-code-monitor.timer
 ```
 
 Off-site copies need the `archive:` rclone remote configured for the `coder` user
@@ -219,12 +219,12 @@ Off-site copies need the `archive:` rclone remote configured for the `coder` use
 once now so the `offsite_backup` check turns healthy without waiting for 03:15:
 
 ```sh
-cd /home/coder/control-usage-deploy
-sudo install -m 0644 deploy/control-usage-offsite-backup.service deploy/control-usage-offsite-backup.timer /etc/systemd/system/
+cd /home/coder/vimal-code-deploy
+sudo install -m 0644 deploy/vimal-code-offsite-backup.service deploy/vimal-code-offsite-backup.timer /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now control-usage-offsite-backup.timer
-sudo systemctl start control-usage-offsite-backup.service   # first run uploads every retained backup
-systemctl status control-usage-offsite-backup.service
+sudo systemctl enable --now vimal-code-offsite-backup.timer
+sudo systemctl start vimal-code-offsite-backup.service   # first run uploads every retained backup
+systemctl status vimal-code-offsite-backup.service
 ```
 
 The first reviewed backup plus isolated restore was exercised on Coder twice,
@@ -235,13 +235,13 @@ restore or a whole-workspace disaster recovery exercise.
 
 ## Hourly bounded recovery
 
-`control-usage-recovery.timer` runs `scripts/hourly_recovery.py` hourly. It collects fresh checks and writes a sanitized `deploy/operations/recovery.json` report, visible in Operations. It can invoke committed-history pressure cleanup once only when the audit guard reports LOG_BUDGET, the worker is healthy with zero lag, and other checks are healthy (gateway readiness may also fail). The maintenance helper rechecks under the deployment lock. It then rechecks health up to six times, five seconds apart.
+`vimal-code-recovery.timer` runs `scripts/hourly_recovery.py` hourly. It collects fresh checks and writes a sanitized `deploy/operations/recovery.json` report, visible in Operations. It can invoke committed-history pressure cleanup once only when the audit guard reports LOG_BUDGET, the worker is healthy with zero lag, and other checks are healthy (gateway readiness may also fail). The maintenance helper rechecks under the deployment lock. It then rechecks health up to six times, five seconds apart.
 
 Unknown data, auth failures, disk pressure, backup failures, unresolved audit writes and unfinished deployments are reported as `needs_attention`. There are no automatic code edits, arbitrary commands, credential changes, database restores or restart loops. Code changes continue through CI and blue/green release verification. Logs go to the system journal and the dashboard; no external notification channel is configured. This same-workspace scheduler cannot detect total workspace loss from outside.
 
-Install `deploy/control-usage-recovery.service` and `.timer` into `/etc/systemd/system/`, reload systemd, then enable the timer. Gateway capacity maintenance runs independently every five seconds; the hourly job is an additional review. The separate committed-history cleanup (`control-usage-audit-maintenance.timer`) runs every 15 minutes and keeps 3 hours of Kafka history; see [audit pipeline](audit-pipeline.md#scheduled-committed-history-maintenance).
+Install `deploy/vimal-code-recovery.service` and `.timer` into `/etc/systemd/system/`, reload systemd, then enable the timer. Gateway capacity maintenance runs independently every five seconds; the hourly job is an additional review. The separate committed-history cleanup (`vimal-code-audit-maintenance.timer`) runs every 15 minutes and keeps 3 hours of Kafka history; see [audit pipeline](audit-pipeline.md#scheduled-committed-history-maintenance).
 
-Install `deploy/control-usage-backup-capacity.service` and `.timer` alongside the backup units, reload systemd, and enable the capacity timer. Its only public output is the sanitized `deploy/operations/backup-capacity.json` report.
+Install `deploy/vimal-code-backup-capacity.service` and `.timer` alongside the backup units, reload systemd, and enable the capacity timer. Its only public output is the sanitized `deploy/operations/backup-capacity.json` report.
 
 ## Off-site archive of old days
 
@@ -252,13 +252,13 @@ Exports use the encrypted rclone remote `archive:` only, under `archive:days/YYY
 Install after migration V023 is deployed. Run as the deployment account with access to the crypt remote:
 
 ```sh
-cd /home/coder/control-usage-deploy
-CONTROL_USAGE_DOCKER_SUDO=1 python3 scripts/archive_old_days.py
-sudo install -m 0644 deploy/control-usage-archive.service deploy/control-usage-archive.timer /etc/systemd/system/
+cd /home/coder/vimal-code-deploy
+VIMAL_CODE_DOCKER_SUDO=1 python3 scripts/archive_old_days.py
+sudo install -m 0644 deploy/vimal-code-archive.service deploy/vimal-code-archive.timer /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now control-usage-archive.timer
-sudo systemctl start control-usage-archive.service
-journalctl -u control-usage-archive.service
+sudo systemctl enable --now vimal-code-archive.timer
+sudo systemctl start vimal-code-archive.service
+journalctl -u vimal-code-archive.service
 ```
 
 The first command is read-only and shows candidate days and estimated sizes. The service runs `--export` at 02:30 UTC with up to 15 minutes of jitter. It handles up to three unverified days per run and skips if deployment holds the lock. The **Off-site archive of old days** Operations check uses `deploy/operations/archive-status.json` and warns if successful runs stop for 48 hours or any uploaded day remains unverified. This check is separate from full database backup verification; it uses a different status file and remote prefix.
@@ -266,8 +266,8 @@ The first command is read-only and shows candidate days and estimated sizes. The
 To rehearse recovery of a verified day, then optionally insert missing rows into a reviewed compatible target:
 
 ```sh
-CONTROL_USAGE_DOCKER_SUDO=1 python3 scripts/restore_archived_day.py YYYY-MM-DD
-CONTROL_USAGE_DOCKER_SUDO=1 python3 scripts/restore_archived_day.py YYYY-MM-DD --apply
+VIMAL_CODE_DOCKER_SUDO=1 python3 scripts/restore_archived_day.py YYYY-MM-DD
+VIMAL_CODE_DOCKER_SUDO=1 python3 scripts/restore_archived_day.py YYYY-MM-DD --apply
 ```
 
 The default rolls back; `--apply` is **restore only**. It inserts missing rows and never overwrites existing rows. If the bookkeeping was lost, list exports with `rclone lsf archive:days/YYYY/MM/YYYY-MM-DD/` and select `--export-id`; the manifest can then be checked only for internal consistency, so confirm the chosen export independently before applying. This does not restore request summaries or other database tables.
@@ -352,3 +352,11 @@ Do not run `docker compose up` without `--no-deps` after editing those settings 
 ## Audit admission pauses
 
 The gateway refuses writes when its last broker check is over two seconds old. After a pause it waits for a fresh check: up to two seconds for a new request and five for a record already in progress, counted once per outage. It never uses the old check. A measured problem (disk, backlog, retention, stalled worker) refuses at once. The log shows `Audit admission waiting` with the reason, then `Audit admission resumed`. `Final audit write failed` now includes the cause.
+
+## Renaming the running server
+
+Use `scripts/rename_server.py check --sha FULL_SHA --worker-image IMAGE_ID` from a separate, reviewed checkout. Fetch the exact commit and pin all images first. Before the window, pause automated releases and direct loopback users; make sure there is no active backup, archive, or restore drill. Check current off-site backups and plan for an outage longer than the synthetic rehearsal. The tool does not apply SQL migrations or replace the serving app image. Use only a worker that is backward-compatible with the live audit contract and schema. Apply any unrelated schema or app upgrades separately.
+
+Run the same command with `run` instead of `check` and add `--yes`. Inspect `status` after any interruption; `run --yes` resumes. `rollback --yes` uses the same volumes and retains writes processed since cutover. Keep automated releases paused until you accept the cutover or finish rollback. Keep the stopped original containers for rollback, and only use `finish --yes` after explicitly accepting that this rollback path will be closed. Never run `compose down -v`, or move the Docker data directory.
+
+The tunnel unit and listener remain unchanged; the old runtime path still resolves. The Mac's watcher also continues to read the old deployment report path through a compatibility link. Do not remove the links until external readers have moved. Do not start another tunnel to change its name. On a future workspace stop, recovery installs the renamed unit if the old process is no longer present; retire the old unit before allowing both to start on boot. Kafka topic/group, the `control_usage_wal` physical replication slot, volume names, historical backup formats and Drive folder paths are intentionally unchanged.

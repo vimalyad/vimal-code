@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Continuous database backup: every change reaches encrypted off-site storage within minutes.
 
-control-usage-wal-receive.service streams the PostgreSQL write-ahead log into <store>/incoming.
+vimal-code-wal-receive.service streams the PostgreSQL write-ahead log into <store>/incoming.
 ``ship`` (every two minutes) copies finished segments to ``archive:db-wal/``, reads each copy back and
 compares it, then moves the local file to <store>/shipped. ``base`` (weekly) adds a full physical copy
 for the log to be replayed onto. ``verify`` (weekly) downloads the newest base and the log after it,
@@ -26,10 +26,10 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backup_database as backups
 
-STORE = Path(os.environ.get('CONTROL_USAGE_WAL_DIR', '/home/coder/control-usage-wal'))
+STORE = Path(os.environ.get('VIMAL_CODE_WAL_DIR', '/home/coder/vimal-code-wal'))
 REMOTE = 'archive:db-wal'
 REMOTE_BASE = 'archive:db-base'
-RECEIVER = 'control-usage-wal-receive'
+RECEIVER = 'vimal-code-wal-receive'
 SEGMENT = re.compile(r'([0-9A-F]{16})[0-9A-F]{8}\.gz|[0-9A-F]{8}\.history(\.gz)?')
 BASE = re.compile(r'base-\d{8}T\d{6}Z')
 MAX_FILES = 200
@@ -54,7 +54,7 @@ def update_report(**values):
 
 
 def rclone(*args, timeout=3600):
-    subprocess.run([os.environ.get('CONTROL_USAGE_RCLONE', 'rclone'), '--tpslimit=4', '--low-level-retries=10', *args],
+    subprocess.run([os.environ.get('VIMAL_CODE_RCLONE', 'rclone'), '--tpslimit=4', '--low-level-retries=10', *args],
                    check=True, stdout=subprocess.DEVNULL, timeout=timeout)
 
 
@@ -173,7 +173,7 @@ def base_backup(container, image, identity):
     folder = STORE / 'base'
     folder.mkdir(exist_ok=True)
     (folder / name).mkdir(mode=0o700)
-    backups.docker(['run', '--rm', '--name', 'control-usage-' + name.lower(), '--network', 'container:' + container,
+    backups.docker(['run', '--rm', '--name', 'vimal-code-' + name.lower(), '--network', 'container:' + container,
                     '--user', f'{os.getuid()}:{os.getgid()}', '--memory', '512m', '--cpus', '1.5',
                     '--mount', f'type=bind,src={(folder / name).resolve()},dst=/out', '--entrypoint', 'pg_basebackup', image,
                     '-h', '127.0.0.1', '-U', 'meter', '-D', '/out', '-Ft', '-Z', 'gzip:1', '-X', 'stream', '-c', 'fast'],
@@ -193,7 +193,7 @@ def base_backup(container, image, identity):
 
 
 def newest_base(identity):
-    result = subprocess.run([os.environ.get('CONTROL_USAGE_RCLONE', 'rclone'), 'lsf', '-R', '--files-only', f'{REMOTE_BASE}/{identity}'],
+    result = subprocess.run([os.environ.get('VIMAL_CODE_RCLONE', 'rclone'), 'lsf', '-R', '--files-only', f'{REMOTE_BASE}/{identity}'],
                             check=True, stdout=subprocess.PIPE, text=True, timeout=120)
     names = sorted(n.split('/')[0] for n in result.stdout.split() if n.endswith('/backup_manifest') and BASE.fullmatch(n.split('/')[0]))
     if not names:
@@ -217,7 +217,7 @@ def verify(container, image, identity):
     scratch = STORE / ('verify-' + uuid.uuid4().hex)
     scratch.mkdir()
     scratch.chmod(0o711)  # the container's postgres user must pass through it, whatever the umask
-    name = 'control-usage-' + scratch.name
+    name = 'vimal-code-' + scratch.name
     try:
         rclone('copy', f'{REMOTE_BASE}/{identity}/{base}', str(scratch / 'base'), timeout=4 * 3600)
         since = (datetime.strptime(base[5:], '%Y%m%dT%H%M%SZ') - timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M:%SZ')
@@ -234,7 +234,7 @@ exec gosu postgres postgres -D $D -c listen_addresses= -c archive_timeout=0 -c s
  -c "restore_command=gunzip -c /scratch/wal/\$(echo %f | cut -c1-16)/%f.gz > %p"
 '''
         backups.docker(['run', '-d', '--name', name, '--network', 'none', '--memory', '2g', '--cpus', '1.5',
-                        '--label', 'dev.control-usage.restore-drill=true',
+                        '--label', 'dev.vimal-code.restore-drill=true',
                         '--mount', f'type=bind,src={scratch.resolve()},dst=/scratch', '--entrypoint', 'sh', image, '-c', script],
                        stdout=subprocess.DEVNULL, timeout=90)
         deadline = time.monotonic() + 3 * 3600

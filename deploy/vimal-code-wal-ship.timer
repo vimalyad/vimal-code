@@ -4,7 +4,7 @@ Description=Copy new database changes to encrypted off-site storage
 [Timer]
 OnBootSec=60
 OnUnitInactiveSec=120
-Unit=control-usage-wal-ship.service
+Unit=vimal-code-wal-ship.service
 
 [Install]
 WantedBy=timers.target

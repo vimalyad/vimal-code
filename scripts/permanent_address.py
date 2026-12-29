@@ -23,13 +23,13 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKER = ROOT / 'deploy/permanent-address.js'
-FOLDER = Path(os.environ.get('CONTROL_USAGE_PERMANENT_ADDRESS_DIR', '/home/coder/recovery/permanent-address'))
+FOLDER = Path(os.environ.get('VIMAL_CODE_PERMANENT_ADDRESS_DIR', '/home/coder/recovery/permanent-address'))
 API = 'https://api.cloudflare.com/client/v4'
-QUICK_TUNNEL = 'http://127.0.0.1:20249/quicktunnel'  # The metrics address in subscription-meter-tunnel.service.
+QUICK_TUNNEL = 'http://127.0.0.1:20249/quicktunnel'  # The metrics address in vimal-code-tunnel.service.
 HOSTNAME = re.compile(r'(?!api\.)[a-z0-9-]+\.trycloudflare\.com')
 TOKEN = re.compile(r'[A-Za-z0-9_-]{20,200}')
 NAME = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?')
-UNITS = ('control-usage-permanent-address.service', 'control-usage-permanent-address.timer')
+UNITS = ('vimal-code-permanent-address.service', 'vimal-code-permanent-address.timer')
 
 
 class AddressError(Exception):
@@ -137,7 +137,7 @@ def reachable(url, attempts=30):
 
 def setup(account=None, name='vimal-code'):
     if not NAME.fullmatch(name): raise AddressError('Use lowercase letters, digits and dashes for --name')
-    if not current_tunnel(): raise AddressError('The tunnel address is not known. Check subscription-meter-tunnel, then run this again')
+    if not current_tunnel(): raise AddressError('The tunnel address is not known. Check vimal-code-tunnel, then run this again')
     token = getpass.getpass('Paste the Cloudflare API token (it is not shown): ').strip()
     if not TOKEN.fullmatch(token): raise AddressError('That does not look like a Cloudflare API token')
     accounts = [found['id'] for found in api(token, 'GET', '/accounts?per_page=50')]

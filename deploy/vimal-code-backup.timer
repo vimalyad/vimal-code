@@ -1,11 +1,11 @@
 [Unit]
-Description=Daily control-usage database backup
+Description=Daily vimal-code database backup
 
 [Timer]
 OnCalendar=*-*-* 01:15:00 UTC
 RandomizedDelaySec=300
 Persistent=true
-Unit=control-usage-backup.service
+Unit=vimal-code-backup.service
 
 [Install]
 WantedBy=timers.target
