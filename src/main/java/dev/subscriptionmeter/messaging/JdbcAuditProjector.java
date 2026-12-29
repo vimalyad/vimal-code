@@ -37,7 +37,30 @@ public final class JdbcAuditProjector {
         for(var e:batch)codec.decode(codec.encode(e));
         transactions.executeWithoutResult(status->{for(var e:batch)projectPart(e);});
     }
+    private boolean expired(AuditEnvelope e){
+        return !keepForever&&Instant.parse(e.observedAt()).isBefore(Instant.now().minus(java.time.Duration.ofDays(e.kind().equals("RESULT")?metadataDays:captureDays)));
+    }
     private void projectPart(AuditEnvelope e){
+        if(e.parts()!=1 || expired(e) || !projectWhole(e))projectStored(e);
+    }
+    /**
+     * A new operation that arrived whole needs no stored parts: it is recorded as completed and applied in the same
+     * transaction, so any failure below removes the record again. Returns false, having changed nothing, when the
+     * operation is already recorded; then {@link #projectStored} decides whether it is a replay, a conflict or unfinished.
+     */
+    private boolean projectWhole(AuditEnvelope e){
+        int added=jdbc.update("""
+            INSERT INTO audit_operations(operation_id,request_id,kind,observed_at,part_count,payload_bytes,sha256,completed,completed_at)
+            VALUES(?,?,?,?,?,?,?,TRUE,CURRENT_TIMESTAMP) ON CONFLICT(operation_id) DO NOTHING
+            """,e.operationId(),e.requestId(),e.kind(),Timestamp.from(Instant.parse(e.observedAt())),e.parts(),e.payloadBytes(),e.sha256());
+        if(added!=1)return false;
+        byte[] payload=Base64.getDecoder().decode(e.data());
+        if(payload.length!=e.payloadBytes())throw new AuditUnavailableException("Invalid audit part size");
+        if(!AuditCodec.digest(payload).equals(e.sha256()))throw new AuditUnavailableException("Audit checksum mismatch");
+        apply(e,codec.fields(payload));
+        return true;
+    }
+    private void projectStored(AuditEnvelope e){
         jdbc.update("""
             INSERT INTO audit_operations(operation_id,request_id,kind,observed_at,part_count,payload_bytes,sha256)
             VALUES(?,?,?,?,?,?,?) ON CONFLICT(operation_id) DO NOTHING
@@ -47,7 +70,7 @@ public final class JdbcAuditProjector {
                 || ((Number)op.get("part_count")).intValue()!=e.parts() || ((Number)op.get("payload_bytes")).intValue()!=e.payloadBytes())
             throw new AuditUnavailableException("Conflicting audit operation identity");
         if(Boolean.TRUE.equals(op.get("completed")))return;
-        if(!keepForever&&Instant.parse(e.observedAt()).isBefore(Instant.now().minus(java.time.Duration.ofDays(e.kind().equals("RESULT")?metadataDays:captureDays)))){
+        if(expired(e)){
             expire(e.operationId());return;
         }
         byte[] decoded=Base64.getDecoder().decode(e.data());
