@@ -46,6 +46,8 @@ FOLDERS = [('control-usage-deploy', 'vimal-code-deploy'), ('subscription-meter',
            ('control-usage-backups', 'vimal-code-backups'), ('control-usage-wal', 'vimal-code-wal'),
            ('control-usage-openai', 'vimal-code-openai'), ('control-usage-archive-work', 'vimal-code-archive-work')]
 VOLUMES = {'DATABASE_VOLUME': OLD + '_timescale-data', 'PROMETHEUS_VOLUME': OLD + '_prometheus-data', 'AUDIT_VOLUME': OLD + '_audit-kafka-data'}
+# What the server adds to its private .env: data keeps its volumes, and the edge reads its live files from the runtime folder.
+SETTINGS = {**VOLUMES, 'RUNTIME_ROOT': str(HOME / 'vimal-code-runtime')}
 SHARED = ['timescaledb', 'audit-kafka', 'audit-worker', 'openai-broker', 'browser-relay', 'prometheus', 'public-edge']
 # Jobs that may run for an hour; the move waits for the short ones and refuses to start beside these.
 LONG_JOBS = ('backup', 'offsite-backup', 'archive', 'restore-check', 'wal-base', 'wal-verify', 'wal-clean')
@@ -181,7 +183,7 @@ class Move:
         manifest = self.manifest()
         env = bg.release_env(manifest)
         env.update(BROKER_IMAGE=manifest['broker']['image'], BROWSER_RELAY_IMAGE=manifest['browser_relay']['image'], **(extra or {}))
-        keep = [k for k in env if k.endswith(('_IMAGE', '_RELEASE', '_VOLUME')) or k.startswith('METER_AUDIT_')]
+        keep = [k for k in env if k.endswith(('_IMAGE', '_RELEASE', '_VOLUME')) or k == 'RUNTIME_ROOT' or k.startswith('METER_AUDIT_')]
         return run('sudo', '-n', '--preserve-env=' + ','.join(keep), *COMPOSE, *args, cwd=cwd or bg.ROOT, env=env, timeout=timeout).stdout
 
     def start_new(self, service, seconds=120):
@@ -285,13 +287,15 @@ class Move:
                 need(bg.audit_contract(labels) == '1', 'the worker image does not declare audit contract 1')
 
         def rendered():
-            env = {**VOLUMES}
-            text = self.compose('--env-file', str(deploy / '.env'), 'config', '--format', 'json', cwd=SOURCE, extra=env)
+            text = self.compose('--env-file', str(deploy / '.env'), 'config', '--format', 'json', cwd=SOURCE, extra=SETTINGS)
             config = json.loads(text)
             need(config['name'] == NEW, 'compose project is ' + config['name'])
             for key, volume in (('timescale-data', 'DATABASE_VOLUME'), ('prometheus-data', 'PROMETHEUS_VOLUME'), ('audit-kafka-data', 'AUDIT_VOLUME')):
                 need(config['volumes'][key]['name'] == VOLUMES[volume] and config['volumes'][key].get('external'), key + ' would not reuse the existing volume')
                 need(sudo('docker', 'volume', 'inspect', VOLUMES[volume], check=False).returncode == 0, VOLUMES[volume] + ' does not exist')
+            edge = {v['target']: v['source'] for v in config['services']['public-edge']['volumes']}
+            live = {m['Destination']: m['Source'] for m in json.loads(inspect(old('public-edge'), '{{json .Mounts}}')) if m['Type'] == 'bind'}
+            need(edge == {target: self.renamed(source) for target, source in live.items()}, 'the edge would read other files than now')
             audit = self.manifest()['audit']
             need(config['services']['audit-worker']['environment']['METER_AUDIT_KAFKA_TOPIC'] == audit['topic'], 'the audit topic would change')
             need(config['services']['audit-worker']['environment']['METER_AUDIT_KAFKA_GROUP'] == audit['group'], 'the audit group would change')
@@ -520,7 +524,7 @@ class Move:
     def do_checkout(self):
         run('git', 'checkout', '--quiet', '--detach', self.state['sha'], cwd=folder('vimal-code-deploy'))
         saved = (RECORD / 'env').read_bytes()
-        self.write_settings(saved.rstrip(b'\n') + b'\n' + ''.join(f'{k}={v}\n' for k, v in VOLUMES.items()).encode())
+        self.write_settings(saved.rstrip(b'\n') + b'\n' + ''.join(f'{k}={v}\n' for k, v in SETTINGS.items()).encode())
 
     def undo_checkout(self):
         run('git', 'checkout', '--quiet', '--detach', self.facts['sha'], cwd=folder('vimal-code-deploy'))
