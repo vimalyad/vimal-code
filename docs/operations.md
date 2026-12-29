@@ -25,7 +25,8 @@ Docker's data, every login and all backups, survives. One command puts the rest 
 bash /home/coder/control-usage-deploy/deploy/recover_workspace.sh
 ```
 
-It prints the public address. A quick tunnel gets a new one after a stop, so members must update theirs.
+It prints the public address. A quick tunnel gets a new one after a stop, so members must update theirs unless
+they use a [permanent address](permanent-address.md), which follows the tunnel by itself.
 
 ## Continuous backup
 

@@ -62,7 +62,9 @@ for c in audit-kafka-1 openai-broker-1 browser-relay-1 audit-worker-1 "app-$acti
 say "4. Result"
 for i in $(seq 45); do code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8182/ || true); [ "$code" = 200 ] && break; sleep 2; done
 echo "gateway: HTTP $code"
-url=$(sudo -n journalctl -u subscription-meter-tunnel --no-pager -o cat | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -1 || true)
+url=$(sudo -n journalctl -u subscription-meter-tunnel --no-pager -o cat | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | grep -v '//api\.' | tail -1 || true)
 echo "address: ${url:-not known yet}"
+# Prints nothing unless a permanent address was set up (docs/permanent-address.md). A failure here must not hide the results.
+python3 "$D/scripts/permanent_address.py" --show || true
 systemctl --failed --no-legend --plain | grep -E 'control-usage|subscription-meter' || echo "no failed services"
 [ "$code" = 200 ]
