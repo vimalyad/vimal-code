@@ -25,7 +25,8 @@ Docker's data, every login and all backups, survives. One command puts the rest 
 bash /home/coder/control-usage-deploy/deploy/recover_workspace.sh
 ```
 
-It prints the public address. A quick tunnel gets a new one after a stop, so members must update theirs.
+It prints the public address. A quick tunnel gets a new one after a stop, so members must update theirs unless
+they use a [permanent address](permanent-address.md), which follows the tunnel by itself.
 
 ## Continuous backup
 
@@ -342,21 +343,11 @@ Open **My keys** to create, edit, rotate, or revoke keys. Copy a new or rotated 
 
 **Stop managing** removes the member from **My keys**. To restore portal access, use **Accounts & sessions → Enable login**. The member must sign in again. Ownership, login changes, and key mutations are recorded in the admin action log.
 
-## Live container limits
+## Changing the database or broker container
 
-These limits were raised with `docker update` on 29 December 2026, without a restart. They stay across container restarts but not across recreation:
+`timescaledb` and `audit-kafka` are shared by both gateway slots. A change to their compose settings takes effect only when the container is recreated, and the gateway is down while that happens: it cannot admit a request without the database, and its instance lease does not survive an outage of 30 seconds. Do it in a quiet moment: drain the gateway until no request is active, stop it and the audit worker, recreate the two services with `--no-deps`, then start the worker and the gateway. Both keep their data in named volumes. `effective_cache_size` (3 GB) is set with `ALTER SYSTEM`, not compose.
 
-| Container | Live | `compose` value |
-|---|---|---|
-| `timescaledb` | 4 GiB memory, 5 GiB with swap; `effective_cache_size` 3 GB (`ALTER SYSTEM`) | 1 GiB |
-| `audit-kafka` | 2 CPUs | 1 CPU |
-
-The compose values are unchanged on purpose. Changing them makes any `docker compose up` without `--no-deps` recreate the database or the broker, which stops the gateway. Change them in a planned window. After an unplanned recreation, apply the live values again:
-
-```sh
-sudo docker update --memory 4g --memory-swap 5g subscription-meter-timescaledb-1
-sudo docker update --cpus 2 subscription-meter-audit-kafka-1
-```
+Do not run `docker compose up` without `--no-deps` after editing those settings and before that window: it recreates them while requests are running.
 
 ## Audit admission pauses
 

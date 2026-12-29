@@ -7,8 +7,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import deploy_broker as broker
 
-IMAGE = "ghcr.io/vimalkryadav/control-usage@sha256:" + "a" * 64
-OLD = "ghcr.io/vimalkryadav/control-usage@sha256:" + "b" * 64
+IMAGE = "ghcr.io/vimalyad/vimal-code@sha256:" + "a" * 64
+OLD = "ghcr.io/vimalyad/vimal-code@sha256:" + "b" * 64
 SHA = "1" * 40
 
 

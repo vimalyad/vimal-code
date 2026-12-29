@@ -83,20 +83,23 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/vimalkryadav/control-usage:${{ github.sha }}
+          tags: ghcr.io/vimalyad/vimal-code:${{ github.sha }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             dev.control-usage.audit-contract=1
       - id: image
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
-        run: echo "image=ghcr.io/vimalkryadav/control-usage@$DIGEST" >> "$GITHUB_OUTPUT"
+        run: echo "image=ghcr.io/vimalyad/vimal-code@$DIGEST" >> "$GITHUB_OUTPUT"
   deploy:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy)
     needs: build
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -118,10 +121,13 @@ jobs:
           RELEASE_IMAGE: ${{ needs.build.outputs.image }}
           RELEASE_SHA: ${{ github.sha }}
           AUTOMATION_TOKEN: ${{ secrets.CODER_SESSION_TOKEN }}
+          # Lets the workspace download this private image. It expires when this job ends.
+          PULL_TOKEN: ${{ github.token }}
         run: |
           umask 077
           token_file=$(mktemp "$RUNNER_TEMP/control-usage-token.XXXXXX")
           trap 'rm -f "$token_file"' EXIT
           printf '%s' "$AUTOMATION_TOKEN" > "$token_file"
           unset AUTOMATION_TOKEN
-          go run deploy/coder-cd/main.go --coder "$RUNNER_TEMP/coder" --token-file "$token_file" --sha "$RELEASE_SHA" --image "$RELEASE_IMAGE"
+          pull_token=$PULL_TOKEN; unset PULL_TOKEN
+          printf '%s\n' "$pull_token" | go run deploy/coder-cd/main.go --coder "$RUNNER_TEMP/coder" --token-file "$token_file" --sha "$RELEASE_SHA" --image "$RELEASE_IMAGE"

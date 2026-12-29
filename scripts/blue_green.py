@@ -26,7 +26,7 @@ def is_local_image_id(image):
 
 def is_immutable_image(image):
     return is_local_image_id(image) or (isinstance(image,str) and re.fullmatch(
-        r"ghcr\.io/vimalkryadav/control-usage@sha256:[0-9a-f]{64}",image) is not None)
+        r"ghcr\.io/(?:vimalyad/vimal-code|vimalkryadav/control-usage)@sha256:[0-9a-f]{64}",image) is not None)
 
 
 def prepare_image(image,sha,require_audit_contract=False):
@@ -35,7 +35,9 @@ def prepare_image(image,sha,require_audit_contract=False):
         raise ValueError("An immutable control-usage registry digest or full local image ID and Git SHA are required")
     local=is_local_image_id(image)
     if not local:
-        run(["docker","pull",image],capture_output=True)
+        # A digest names exact content, so an image that is already here needs no download or registry login.
+        if run_quiet(["docker","image","inspect",image])!=0:
+            run(["docker","pull",image],capture_output=True)
     inspected=json.loads(run(["docker","image","inspect",image],capture_output=True).stdout)[0]
     if local and inspected.get("Id")!=image:
         raise RuntimeError("Local image ID does not match the requested immutable image")
@@ -52,6 +54,15 @@ def run(args, **kwargs):
         names="BLUE_IMAGE,BLUE_RELEASE,GREEN_IMAGE,GREEN_RELEASE,AUDIT_WORKER_IMAGE,BROKER_IMAGE,BROWSER_RELAY_IMAGE,RECONCILE_IMAGE,METER_AUDIT_TRANSPORT,METER_AUDIT_KAFKA_BOOTSTRAP_SERVERS,METER_AUDIT_KAFKA_TOPIC,METER_AUDIT_KAFKA_GROUP,METER_AUDIT_KAFKA_PARTITIONS"
         args=["sudo","-n","--preserve-env="+names,*args]
     return subprocess.run(args, cwd=ROOT, check=True, text=True, **kwargs)
+
+
+def run_quiet(args):
+    """Exit status of a check that is allowed to fail."""
+    try:
+        run(args,capture_output=True)
+        return 0
+    except subprocess.CalledProcessError as failure:
+        return failure.returncode
 
 
 def compose(args, env=None, capture=False, **kwargs):

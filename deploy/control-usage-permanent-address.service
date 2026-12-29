@@ -1,0 +1,17 @@
+[Unit]
+Description=Point the permanent workers.dev address at the current tunnel
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/home/coder/recovery/permanent-address/settings.json
+
+[Service]
+Type=oneshot
+User=coder
+WorkingDirectory=/home/coder/control-usage-deploy
+ExecStart=/usr/bin/python3 /home/coder/control-usage-deploy/scripts/permanent_address.py
+TimeoutStartSec=90
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=-/home/coder/recovery/permanent-address
