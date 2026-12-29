@@ -8,7 +8,7 @@ release_image=${2:?Image digest required}
 cd /home/coder/vimal-code-deploy
 [[ -f deploy/state/bootstrap.json ]] || { echo 'Bootstrap is not configured.' >&2; exit 1; }
 exec 9>deploy/state/receive.lock
-flock 9
+flock -n 9 || { echo "Another release or server cutover holds the receive lock." >&2; exit 1; }
 [[ -z "$(git status --porcelain --untracked-files=no)" ]] || { echo 'Deployment checkout has local modifications; refusing overwrite.' >&2; exit 1; }
 # The workspace points git at another account's login; this checkout has its own read-only key (core.sshCommand).
 unset GIT_SSH_COMMAND GIT_ASKPASS

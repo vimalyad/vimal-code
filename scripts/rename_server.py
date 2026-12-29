@@ -53,7 +53,7 @@ SHARED = ['timescaledb', 'audit-kafka', 'audit-worker', 'openai-broker', 'browse
 LONG_JOBS = ('backup', 'offsite-backup', 'archive', 'restore-check', 'wal-base', 'wal-verify', 'wal-clean')
 COUNTS = ("SELECT json_build_object('requests',(SELECT count(*) FROM requests),'request_details',(SELECT count(*) FROM request_details),"
           "'gateway_access',(SELECT count(*) FROM gateway_access),'capture_blobs',(SELECT count(*) FROM capture_blobs),"
-          "'members',(SELECT count(*) FROM members),'broker_calls',(SELECT count(*) FROM broker_calls),"
+          "'request_events',(SELECT count(*) FROM request_events),'members',(SELECT count(*) FROM members),'broker_calls',(SELECT count(*) FROM broker_calls),"
           "'newest',(SELECT id||' '||started_at FROM requests ORDER BY started_at DESC,id DESC LIMIT 1),"
           "'migrations',(SELECT count(*) FROM control_schema_history))")
 COMPOSE = ['docker', 'compose', *(x for p in ('public', 'bluegreen', 'audit', 'broker', 'browser') for x in ('--profile', p)),
@@ -71,7 +71,7 @@ def say(text):
 def run(*args, check=True, timeout=120, cwd=None, env=None, input=None):
     result = subprocess.run([str(a) for a in args], capture_output=True, text=True, timeout=timeout, cwd=cwd, env=env, input=input)
     if check and result.returncode:
-        raise Problem(' '.join(str(a) for a in args[:6]) + f' failed ({result.returncode}): ' + result.stderr.strip()[-300:])
+        raise Problem(' '.join(str(a) for a in args[:6]) + f' failed ({result.returncode}); inspect the local service status')
     return result
 
 
@@ -260,7 +260,10 @@ class Move:
             need(manifest.get('phase') == 'stable', 'a release is unfinished')
             need(manifest.get('audit', {}).get('transport') == 'kafka', 'the audit pipeline is not on Kafka')
             for name in ('deploy.lock', 'receive.lock'):
-                with (deploy / 'deploy/state' / name).open('a') as lock:
+                path = deploy / 'deploy/state' / name
+                if not path.exists():
+                    continue
+                with path.open('r') as lock:
                     try:
                         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     except BlockingIOError:
@@ -464,8 +467,9 @@ class Move:
         database = old('timescaledb')
         slots = sql(database, 'SELECT slot_name FROM pg_replication_slots').split()
         if OLD_SLOT not in slots:
-            sql(database, f"SELECT pg_copy_physical_replication_slot('{NEW_SLOT}','{OLD_SLOT}')" if NEW_SLOT in slots
-                else f"SELECT pg_create_physical_replication_slot('{OLD_SLOT}',true)")
+            if NEW_SLOT not in slots:
+                raise Problem('Both backup slots are missing; do not recreate at the current WAL position')
+            sql(database, f"SELECT pg_copy_physical_replication_slot('{NEW_SLOT}','{OLD_SLOT}')")
         if NEW_SLOT in slots:
             sql(database, f"SELECT pg_drop_replication_slot('{NEW_SLOT}')")
         systemctl('start', OLD_UNIT + 'wal-receive.service')
@@ -576,6 +580,8 @@ class Move:
         systemctl('enable', '--now', NEW_UNIT + 'wal-receive.service')
         until('the continuous backup did not reconnect', lambda: sql(database, f"SELECT active FROM pg_replication_slots WHERE slot_name='{NEW_SLOT}'") == 't', 60)
         self.received(database)
+        if sql(database, f"SELECT restart_lsn >= '{self.facts['slotAt']}'::pg_lsn FROM pg_replication_slots WHERE slot_name='{NEW_SLOT}'") != 't':
+            raise Problem('The new backup slot has not reached its recorded position')
         if OLD_SLOT in slots:
             sql(database, f"SELECT pg_drop_replication_slot('{OLD_SLOT}')")  # An unused slot would hold back up to 20 GB.
         say(f'        same database, {counts["requests"]} requests, newest unchanged, backup streaming from {self.facts["slotAt"]}')
@@ -586,7 +592,12 @@ class Move:
 
     def do_kafka(self):
         self.start_new('audit-kafka', 180)
-        now = kafka(new('audit-kafka'), self.manifest())
+        def observe():
+            try:
+                return kafka(new('audit-kafka'), self.manifest())
+            except Problem:
+                return None
+        now = until('Kafka consumer offsets unavailable', observe, 90)
         for partition, (committed, end, _) in self.facts['kafka'].items():
             if now.get(partition, [-1, -1])[0] < committed or now[partition][1] < end:
                 raise Problem(f'Audit positions went back in partition {partition}: before {committed}/{end}, now {now.get(partition)}')
@@ -595,8 +606,7 @@ class Move:
     def undo_kafka(self): self.remove_new('audit-kafka')
 
     def do_worker(self):
-        if self.args.worker_image:
-            self.set_worker(self.args.worker_image)
+        self.set_worker(self.facts['targetWorkerImage'])
         self.start_new('audit-worker')
         until('the audit worker did not take over its position', lambda: all(c == e and member for c, e, member in kafka(new('audit-kafka'), self.manifest()).values()), 90, 1)
 
@@ -624,7 +634,6 @@ class Move:
 
     def do_edge(self):
         """Port 8182 belongs to one container at a time. The outage ends here."""
-        self.start_new('prometheus')
         self.stop_old('public-edge')
         self.start_new('public-edge')
         bg.verify_edge(self.manifest()['slots'][self.facts['active']]['sha'], 60)
@@ -637,6 +646,7 @@ class Move:
         self.remove_new('prometheus')
 
     def do_jobs(self):
+        self.start_new('prometheus')
         self.use_checkout()
         self.release_lock.close()  # The audit clean-up below takes this lock itself.
         names = [t['name'].replace(OLD_UNIT, NEW_UNIT) for t in self.facts['timers'] if t['enabled']]
@@ -659,6 +669,7 @@ class Move:
         names = [p.name for p in UNITS.glob(NEW_UNIT + '*.timer')]
         if names:
             systemctl('disable', '--now', *names, check=False)
+            until('a replacement job is still running', lambda: all(systemctl('show', n.replace('.timer', '.service'), '-p', 'ActiveState', '--value') in ('inactive','failed') for n in names), 300)
 
     def do_verify(self):
         database = new('timescaledb')
@@ -688,10 +699,16 @@ class Move:
     # ---- commands -------------------------------------------------------------------------------------------------
     def lock_releases(self):
         """Held for the whole run, so that no release starts in between. It follows the folder when that moves."""
-        self.release_lock = (folder('vimal-code-deploy') / 'deploy/state/deploy.lock').open('a')
-        fcntl.flock(self.release_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        root = folder('vimal-code-deploy') / 'deploy/state'
+        self.receive_lock = (root / 'receive.lock').open('a')
+        self.release_lock = (root / 'deploy.lock').open('a')
+        for lock in (self.receive_lock, self.release_lock):
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def forward(self):
+        if self.state.get('result') == 'moved':
+            self.times()
+            return
         if self.state.get('result') == 'rolled back':
             raise Problem(f'An earlier attempt was rolled back. Move {RECORD} aside to start again')
         if not self.state['steps']:
@@ -700,6 +717,9 @@ class Move:
         elif self.args.sha != self.state['sha']:
             raise Problem('An unfinished move uses another commit: ' + self.state['sha'])
         self.lock_releases()
+        self.once('targetWorkerImage', lambda: self.args.worker_image or self.manifest()['audit']['workerImage'])
+        if self.args.worker_image and self.args.worker_image != self.facts['targetWorkerImage']:
+            raise Problem('Worker image differs from the one recorded before cutover')
         for step in self.STEPS:
             if self.state['steps'].get(step, {}).get('status') == 'done':
                 continue
@@ -721,6 +741,10 @@ class Move:
         self.lock_releases()
         self.use_checkout()
         self.facts.pop('outageTo', None)
+        active = self.facts.get('active')
+        if active and running(new('app-' + active)):
+            bg.api(active, '/drain')
+            bg.wait_drained(active, self.args.drain_seconds)
         for step in reversed(self.STEPS):
             if self.state['steps'].get(step, {}).get('status') in ('started', 'done'):
                 undo = getattr(self, 'undo_' + step, None)
@@ -770,6 +794,8 @@ def main(argv=None):
     parser.add_argument('--stop-after', choices=Move.STEPS, help='stop after this step; `run` again continues')
     parser.add_argument('--ignore-check', action='append', default=[], help='health check that was already failing before the move')
     args = parser.parse_args(argv)
+    if args.action == 'run' and (RECORD / 'state.json').exists() and not args.sha:
+        args.sha = Move(args).state.get('sha')
     if args.action in ('run', 'rollback', 'finish') and not args.yes:
         raise SystemExit('This changes the live server. Add --yes to go ahead, or use `check`.')
     if args.action in ('check', 'status'):
