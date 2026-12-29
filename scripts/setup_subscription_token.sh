@@ -13,6 +13,10 @@ fi
 
 umask 077
 CLAUDE_CONFIG_DIR="$HOME/.config/vimal-code-claude"
+# Keep the existing provider login if this profile was created before the rename.
+if [ ! -e "$CLAUDE_CONFIG_DIR" ] && [ -d "$HOME/.config/subscription-meter-claude" ]; then
+    CLAUDE_CONFIG_DIR="$HOME/.config/subscription-meter-claude"
+fi
 export CLAUDE_CONFIG_DIR
 mkdir -p "$CLAUDE_CONFIG_DIR"
 chmod 700 "$CLAUDE_CONFIG_DIR"
