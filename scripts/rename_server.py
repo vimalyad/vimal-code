@@ -418,7 +418,12 @@ class Move:
         self.use_checkout()
         active = self.facts['active']
         self.start_old('app-' + active)
-        bg.api(active, '/resume')
+        def resume():
+            try:
+                return bg.api(active, '/resume').get('draining') is False
+            except OSError:
+                return False
+        until('the restored gateway did not accept resume', resume, 90)
         bg.wait_ready(active, self.manifest()['slots'][active]['sha'])
         bg.verify_edge(self.manifest()['slots'][active]['sha'], 60)
         self.facts['outageTo'] = time.time()
@@ -736,11 +741,16 @@ class Move:
     def back(self):
         if not self.state['steps']:
             raise Problem('Nothing to roll back')
+        if self.state.get('result') == 'rolled back':
+            self.times()
+            return
         if self.state.get('finished'):
             raise Problem('The earlier containers were removed; this move can no longer be rolled back')
         self.lock_releases()
         self.use_checkout()
-        self.facts.pop('outageTo', None)
+        if 'outageTo' in self.facts and 'rollbackFrom' not in self.facts:
+            self.facts['rollbackFrom'] = time.time()
+            self.save()
         active = self.facts.get('active')
         if active and running(new('app-' + active)):
             bg.api(active, '/drain')
@@ -763,7 +773,7 @@ class Move:
             if 'done' in times:
                 say(f'        {step}: {times["done"] - times["started"]:.1f} s')
         if 'outageTo' in self.facts and 'outageFrom' in self.facts:
-            say(f'outage  {self.facts["outageTo"] - self.facts["outageFrom"]:.0f} s')
+            say(f'outage  {self.facts["outageTo"] - self.facts.get("rollbackFrom", self.facts["outageFrom"]):.0f} s')
         say('result  ' + self.state['result'])
 
     def finish(self):

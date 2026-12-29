@@ -78,6 +78,9 @@ Requires JDK 26, Maven 3.6.3+, and Node.js 22.13+ with npm. Maven installs the l
 ```sh
 mvn package
 python3 scripts/bootstrap.py
+# Fresh local install ONLY. Production must reuse its existing volumes.
+docker volume create vimal-code_timescale-data
+docker volume create vimal-code_prometheus-data
 docker compose up -d timescaledb
 python3 scripts/migrate.py --apply --timescale
 docker compose up -d --build app
@@ -551,9 +554,7 @@ identified pre-capture smoke batch, and recognized inactive fixture keys/account
 It preserves real subscription history and administrator accounts, and checks those
 invariants before committing. Run it with `psql -v ON_ERROR_STOP=1` only after taking
 a private database backup and stopping the app. Unattributed access rejections are
-retained because their provenance cannot be established. The deployment directory,
-Compose project, and GitHub repository retain their existing `subscription-meter`
-identifiers to keep operational resources stable; the platform name is vimal-code (previously control-usage).
+retained because their provenance cannot be established.
 
 ### Persistent member terminal setup
 

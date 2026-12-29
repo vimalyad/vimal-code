@@ -352,3 +352,11 @@ Do not run `docker compose up` without `--no-deps` after editing those settings 
 ## Audit admission pauses
 
 The gateway refuses writes when its last broker check is over two seconds old. After a pause it waits for a fresh check: up to two seconds for a new request and five for a record already in progress, counted once per outage. It never uses the old check. A measured problem (disk, backlog, retention, stalled worker) refuses at once. The log shows `Audit admission waiting` with the reason, then `Audit admission resumed`. `Final audit write failed` now includes the cause.
+
+## Renaming the running server
+
+Use `scripts/rename_server.py check --sha FULL_SHA --worker-image IMAGE_ID` from a separate, reviewed checkout. Fetch the exact commit and pin all images first. Before the window, pause automated releases and direct loopback users; make sure there is no active backup, archive, or restore drill. Check current off-site backups and plan for an outage longer than the synthetic rehearsal. The tool does not apply SQL migrations or replace the serving app image. Use only a worker that is backward-compatible with the live audit contract and schema. Apply any unrelated schema or app upgrades separately.
+
+Run the same command with `run` instead of `check` and add `--yes`. Inspect `status` after any interruption; `run --yes` resumes. `rollback --yes` uses the same volumes and retains writes processed since cutover. Keep the stopped original containers for rollback, and only use `finish --yes` after explicitly accepting that this rollback path will be closed. Never run `compose down -v`, or move the Docker data directory.
+
+The tunnel unit and listener remain unchanged; the old runtime path still resolves. The Mac's watcher also continues to read the old deployment report path through a compatibility link. Do not remove the links until external readers have moved. Do not start another tunnel to change its name. On a future workspace stop, recovery installs the renamed unit if the old process is no longer present; retire the old unit before allowing both to start on boot. Kafka topic/group, volume names, historical backup formats and Drive folder paths are intentionally unchanged.
