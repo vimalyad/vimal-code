@@ -27,7 +27,7 @@ For recovery from a failed first start, stop only the new `audit-kafka` service 
 Launch the independent worker from the packaged executable jar:
 
 ```sh
-java -Dloader.main=dev.subscriptionmeter.messaging.AuditWorkerMain \
+java -Dloader.main=dev.vimalcode.messaging.AuditWorkerMain \
   -cp app.jar org.springframework.boot.loader.launch.PropertiesLauncher
 ```
 
@@ -62,10 +62,10 @@ Keep deduplication identities at least as long as any supported replay horizon. 
 ## Isolated tests
 
 ```sh
-docker compose -p control-usage-test -f compose.audit-test.yaml up -d
+docker compose -p vimal-code-test -f compose.audit-test.yaml up -d
 AUDIT_INTEGRATION=true mvn -Dtest=AuditKafkaIntegrationTest test
 mvn -Dtest=AuditPipelineTest,AuditCaptureTest test
-docker compose -p control-usage-test -f compose.audit-test.yaml down -v
+docker compose -p vimal-code-test -f compose.audit-test.yaml down -v
 ```
 
 The integration fixture binds only localhost ports 29092 and 25432. It creates a unique topic and PostgreSQL schema, publishes a multi-part generated body plus stream event, capture completion and terminal usage result. It projects earlier operations, simulates an unreachable projection database for the already acknowledged terminal result, closes without committing Kafka offsets, then verifies replay restores usage and does not duplicate earlier projections. It also checks transaction rollback for unsupported operations. No real provider requests or production mock mode are involved.

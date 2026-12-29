@@ -16,7 +16,7 @@ python3 /home/coder/control-usage-deploy/scripts/permanent_address.py --setup
 
 If the account has no `workers.dev` name yet, the command asks you to choose one. It ends by printing the address. It never restarts the tunnel.
 
-Then open the new address, sign in and use **Setup** there to get the new commands. Members can switch when it suits them; each switches once. For MCP, change `CONTROL_USAGE_URL` and sign in again. For the browser extension, set **Relay address** in its settings to `https://YOUR_ADDRESS/browser`: the download always names the tunnel address.
+Then open the new address, sign in and use **Setup** there to get the new commands. Members can switch when it suits them; each switches once. For MCP, change `VIMAL_CODE_URL` and sign in again. For the browser extension, set **Relay address** in its settings to `https://YOUR_ADDRESS/browser`: the download always names the tunnel address.
 
 ## How it stays current
 

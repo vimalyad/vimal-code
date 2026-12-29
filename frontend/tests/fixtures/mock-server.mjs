@@ -1518,7 +1518,7 @@ get('/admin/backup-capacity', () => ({
 }));
 post('/admin/operations/stream-probe', ({ res, q }) => {
   const [total, interval] = q.profile === 'deployment' ? [71, 500] : [16, 200];
-  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'X-Control-Usage-Release': 'preview' });
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'X-Vimal-Code-Release': 'preview' });
   const start = Date.now();
   let sequence = 0;
   function send() {

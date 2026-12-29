@@ -66,7 +66,9 @@ async function renew(expired = false) {
     setCsrf(value.csrfToken);
     return value;
   };
-  refreshing = (locks ? locks.request('control-usage-login-refresh', work) : work()).finally(() => { refreshing = null; });
+  // Keep the earlier lock too: tabs left open from before an update share these rotating cookies.
+  refreshing = (locks ? locks.request('vimal-code-login-refresh', () => locks.request('control-usage-login-refresh', work)) : work())
+    .finally(() => { refreshing = null; });
   return refreshing;
 }
 /** Opaque access and refresh tokens stay in HttpOnly cookies. Only CSRF is readable by JavaScript. */
@@ -90,7 +92,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
         // Connectivity/server failures preserve the login; only definitive rejection signs out.
         if (error instanceof ApiError && error.status === 401) {
           setCsrf('');
-          if (path !== '/portal/api/session') window.dispatchEvent(new Event('control-usage:session-expired'));
+          if (path !== '/portal/api/session') window.dispatchEvent(new Event('vimal-code:session-expired'));
         }
         throw error;
       }
@@ -104,7 +106,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
       await response.body?.cancel();
       if (response.status === 401 && !auth) {
         setCsrf('');
-        if (path !== '/portal/api/session') window.dispatchEvent(new Event('control-usage:session-expired'));
+        if (path !== '/portal/api/session') window.dispatchEvent(new Event('vimal-code:session-expired'));
       }
       throw failure(response, path);
     }

@@ -21,11 +21,11 @@ class AuditMaintenanceScheduleTest(unittest.TestCase):
         self.assertLess(delay,15*60)  # jitter must not swallow a whole interval
 
     def test_kept_history_matches_the_worker(self):
-        source=(ROOT/'src/main/java/dev/subscriptionmeter/messaging/AuditCommittedPruner.java').read_text()
+        source=(ROOT/'src/main/java/dev/vimalcode/messaging/AuditCommittedPruner.java').read_text()
         hours=int(re.search(r'SCHEDULED_HISTORY=Duration\.ofHours\((\d+)\)',source).group(1))
         self.assertEqual(maintain_audit.KEPT_HISTORY_HOURS,hours)
         self.assertEqual(hours,3)
-        worker=(ROOT/'src/main/java/dev/subscriptionmeter/messaging/AuditWorkerMain.java').read_text()
+        worker=(ROOT/'src/main/java/dev/vimalcode/messaging/AuditWorkerMain.java').read_text()
         self.assertIn('AuditCommittedPruner.SCHEDULED_HISTORY',worker)
         self.assertNotIn('Duration.ofDays(1)',worker)
         service=(ROOT/'deploy/control-usage-audit-maintenance.service').read_text()

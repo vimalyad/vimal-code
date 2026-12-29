@@ -1,11 +1,11 @@
-# Web UI inventory: subscription-meter / control-usage (branch `main`, HEAD 3d21beb)
+# Web UI inventory: vimal-code (branch `main`, HEAD 3d21beb)
 
 ## 0. Overall shape
 
-- There are two separate React 19 single-page apps, both built by Vite 8. Config is `/Users/vimalkumaryadav/subscription-meter/frontend/vite.config.ts`, with two rolldown inputs.
-  - **Member portal**: `frontend/index.html` loads `src/portal.tsx`, which renders `ErrorBoundary > PortalApp`. Title: "control-usage · Member portal". It is served at `/` as `static/index.html`.
-  - **Admin console**: `frontend/manage.html` loads `src/admin.tsx`, which renders `ErrorBoundary > AdminApp`. Title: "control-usage · Admin console".
-    - It is served only by `/Users/vimalkumaryadav/subscription-meter/src/main/java/dev/subscriptionmeter/web/AdminPageController.java` at `GET /manage` and `/manage/`.
+- There are two separate React 19 single-page apps, both built by Vite 8. Config is `frontend/vite.config.ts`, with two rolldown inputs.
+  - **Member portal**: `frontend/index.html` loads `src/portal.tsx`, which renders `ErrorBoundary > PortalApp`. Title: "vimal-code · Member portal". It is served at `/` as `static/index.html`.
+  - **Admin console**: `frontend/manage.html` loads `src/admin.tsx`, which renders `ErrorBoundary > AdminApp`. Title: "vimal-code · Admin console".
+    - It is served only by `src/main/java/dev/vimalcode/web/AdminPageController.java` at `GET /manage` and `/manage/`.
     - It reads the classpath file `admin/manage.html`.
     - With no valid session cookie it returns 303 to `/`. A user who is not an admin gets 403. Responses are `Cache-Control: no-store`.
     - When `meter.release` is a 40-hex SHA, `/assets/` is rewritten to `/assets/releases/<sha>/`.
@@ -26,7 +26,7 @@
 **Shell**
 - Skip link: "Skip to content", targeting `#admin-content`.
 - Top bar:
-  - Brand: an inline SVG logo plus "control-usage", linking to `/manage`.
+  - Brand: an inline SVG logo plus "vimal-code", linking to `/manage`.
   - "Menu" / "Close menu" toggle (mobile only; `aria-expanded`, `aria-controls="admin-navigation"`).
   - Account area: "Admin workspace" role chip, `@username`, and a "Sign out" button (`POST /portal/api/logout`, then `location.replace('/')`).
 - Sidebar (`<nav aria-label="Admin navigation">`) has three groups:
@@ -43,9 +43,9 @@
   - activity (Request explorer) has no sub-views.
 - Routing is by hash: `#view/<id>` (also accepts `#<id>`). Unknown ids fall back to `overview`.
   - On `hashchange` / `popstate` the app focuses `#admin-content`, scrolls to the top and closes the menu.
-  - `document.title` becomes "<label> · control-usage".
+  - `document.title` becomes "<label> · vimal-code".
 - Each route is a `React.lazy` chunk inside a per-page `RouteErrorBoundary` ("This page could not load" plus a "Reload page" button). The Suspense fallback is `Loading…`.
-- Listens for the `control-usage:session-expired` window event, then redirects to `/`.
+- Listens for the `vimal-code:session-expired` window event, then redirects to `/`.
 - The page `id` → label list also includes icons for every view.
 
 ### 1.1 Overview (`#view/overview`; `Overview` in AdminApp.tsx)
@@ -400,9 +400,9 @@
 
 **Shell**
 - Skip link "Skip to content" (`#main`).
-- Header: logo `<img src="/assets/vimal-code.svg">` plus "control-usage" (link to `/`), and a "Sign out" button (`POST /portal/api/logout`).
+- Header: logo `<img src="/assets/vimal-code.svg">` plus "vimal-code" (link to `/`), and a "Sign out" button (`POST /portal/api/logout`).
 - Global error `div.error[role=alert]`.
-- Footer "control-usage · Team access to Claude Code".
+- Footer "vimal-code · Team access to Claude Code".
 - Width is capped at 1040 px. Admins who reach the portal are sent to `/manage` via `location.replace`.
 
 **Signed-in workspace**
@@ -501,8 +501,8 @@
   - A loading state is shown while checking.
 - **Session refresh** (`shared/api.ts`):
   - On a 401, `renew()` re-checks `/portal/api/session`; if that is also 401 it calls `POST /portal/api/refresh`.
-  - Renewal is single-flight, using a `navigator.locks` lock "control-usage-login-refresh" shared across tabs. The original request is retried once.
-  - A definitive 401 clears CSRF and fires `control-usage:session-expired`.
+  - Renewal is single-flight, using a `navigator.locks` lock "vimal-code-login-refresh" shared across tabs. The original request is retried once.
+  - A definitive 401 clears CSRF and fires `vimal-code:session-expired`.
     - Portal: signs out and shows "Please sign in again to continue."
     - Admin: redirects to `/`.
   - Logout clears CSRF.
@@ -537,7 +537,7 @@
      - "Requirements and existing settings": py launcher and PS 5.1 for Windows; Python 3 and curl for Unix; backups; CLAUDE_CODE_AUTO_COMPACT_WINDOW=800000; CLAUDE_CONFIG_DIR caveat.
      - "Update your key or undo setup": "Copy undo command" (`--remove`).
      - "Keep personal and work profiles separate" (Unix only): `--separate-profile --url`, `~/.local/bin/claude-work`, and the removal command.
-     - "Inspect or download the installer": a "Download terminal setup" link (`download="control-usage-setup.py"`) and a manual run command.
+     - "Inspect or download the installer": a "Download terminal setup" link (`download="vimal-code-setup.py"`) and a manual run command.
    - The `Command` component has a copy button, a status live region, and a "View command" details that auto-opens if the clipboard fails.
    - The Windows installer is the PowerShell `& { Invoke-WebRequest … py -3 … }` wrapper in `setupCommand`. There is no separate .exe/.msi.
 3. **`Pagination.tsx`** + `pageWindow.ts` + `pagination.css`.
@@ -614,13 +614,13 @@
   - No confirmation: deployment Remove, model price Remove, VK Reject, access-request Reject.
 - **Polling**: only Operations → Health (60 s). Everything else refreshes manually.
 - **Browser relay / extension**: **there is no UI in the web app**; nothing in `frontend/src` references the relay or extension.
-  - The extension has its own tiny UI in `/Users/vimalkumaryadav/subscription-meter/browser-extension/` (`popup.html`: state, detail, member, tabs, buttons Share/Unshare/Reconnect/Options; `options.html`: relayUrl, key, name, deviceId).
+  - The extension has its own tiny UI in `browser-extension/` (`popup.html`: state, detail, member, tabs, buttons Share/Unshare/Reconnect/Options; `options.html`: relayUrl, key, name, deviceId).
   - The relay server lives in `browser-relay/`, documented in `docs/browser-relay.md`. Its extension zip is served at `/browser/extension.zip`, and no portal or admin page links to it.
 - **Other static/doc content bundled into the UI**: `docs/admin-guide.md`, `docs/mcp-guide.md`, `frontend/setup/setup-claude.py`.
 
 ---
 
-## (6) UI tests a redesign must update (all in `/Users/vimalkumaryadav/subscription-meter/frontend/tests/`)
+## (6) UI tests a redesign must update (all in `frontend/tests/`)
 
 **Browser/Playwright scripts** (run manually through a Playwright page executor). These are tightly coupled to DOM structure, text and roles:
 

@@ -1,6 +1,6 @@
 *
 !target/
-!target/subscription-meter-0.1.0.jar
+!target/vimal-code-0.1.0.jar
 !browser-relay/
 browser-relay/node_modules/
 browser-relay/dist/

@@ -4,16 +4,16 @@ $ErrorActionPreference = 'Stop'
 $name = 'cu-setup-test'
 $password = ConvertTo-SecureString ('Cu!' + [guid]::NewGuid().ToString('N') + '9a') -AsPlainText -Force
 $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
-$root = Join-Path $env:SystemDrive ('control-usage-ci-' + [guid]::NewGuid().ToString('N'))
+$root = Join-Path $env:SystemDrive ('vimal-code-ci-' + [guid]::NewGuid().ToString('N'))
 $python = (Get-Command python.exe).Source
 $node = (Get-Command node.exe).Source
 $repo = (Get-Location).Path
 try {
     New-LocalUser -Name $name -Password $password -Description 'Disposable installer CI account' | Out-Null
-    $env:CONTROL_USAGE_ELEVATED_TEST = '1'
+    $env:VIMAL_CODE_ELEVATED_TEST = '1'
     & $python -m unittest discover -s scripts/tests -p test_terminal_setup.py -v
     if ($LASTEXITCODE -ne 0) { throw 'Elevated Windows installer checks failed' }
-    Remove-Item Env:CONTROL_USAGE_ELEVATED_TEST
+    Remove-Item Env:VIMAL_CODE_ELEVATED_TEST
     New-Item -ItemType Directory -Path $root | Out-Null
     & icacls.exe $root /grant "${name}:(OI)(CI)M" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Cannot grant fixture directory access' }
@@ -21,7 +21,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Cannot grant checkout read access' }
     $fixture = Join-Path $root 'prior-admin-home'
     $claude = Join-Path $fixture '.claude'
-    $state = Join-Path $fixture '.config/control-usage'
+    $state = Join-Path $fixture '.config/vimal-code'
     New-Item -ItemType Directory -Path $claude, $state -Force | Out-Null
     [IO.File]::WriteAllText((Join-Path $claude 'settings.json'), '{"model":"keep","env":{"OTHER":"preserved"}}')
     [IO.File]::WriteAllText((Join-Path $claude '.credentials.json'), 'untouched fixture')
@@ -57,8 +57,8 @@ os.environ.update(SystemRoot=windows.value, WINDIR=windows.value, COMSPEC=str(Pa
 os.environ['PSModulePath'] = str(Path(windows.value)/'System32/WindowsPowerShell/v1.0/Modules')
 os.environ['PATH'] = str(Path(windows.value)/'System32') + ';' + str(Path(windows.value)/'System32/WindowsPowerShell/v1.0') + ';' + os.path.expandvars(os.environ.get('PATH', ''))
 os.chdir(sys.argv[1])
-os.environ.pop('CONTROL_USAGE_ELEVATED_TEST', None)
-os.environ['CONTROL_USAGE_ADMIN_OWNED_HOME'] = sys.argv[3]
+os.environ.pop('VIMAL_CODE_ELEVATED_TEST', None)
+os.environ['VIMAL_CODE_ADMIN_OWNED_HOME'] = sys.argv[3]
 try:
     for command in ([sys.executable, '-m', 'unittest', 'discover', '-s', 'scripts/tests', '-p', 'test_terminal_setup.py', '-v'],
                     [sys.argv[2], '--test', 'frontend/tests/setup-command.test.mjs']):
@@ -78,7 +78,7 @@ finally:
     Get-Content -LiteralPath "$root\stderr.log"
     if ($process.ExitCode -ne 0) { throw "Native Windows checks failed: $($process.ExitCode)" }
 } finally {
-    Remove-Item Env:CONTROL_USAGE_ELEVATED_TEST -ErrorAction SilentlyContinue
+    Remove-Item Env:VIMAL_CODE_ELEVATED_TEST -ErrorAction SilentlyContinue
     Remove-LocalUser -Name $name -ErrorAction SilentlyContinue
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
 }

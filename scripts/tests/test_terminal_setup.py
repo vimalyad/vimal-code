@@ -19,7 +19,7 @@ class SetupTest(unittest.TestCase):
             home=Path(temp).resolve();personal=home/'.claude';personal.mkdir();(personal/'settings.json').write_text('{"personal":true}')
             key='sm_'+'a'*32
             launcher=m.configure_profile(home,'https://example.com',key)
-            profile=home/'.config/control-usage/claude/settings.json'
+            profile=home/'.config/vimal-code/claude/settings.json'
             self.assertEqual(stat.S_IMODE(profile.stat().st_mode),0o600)
             config=json.loads(profile.read_text());config['theme']='dark';profile.write_text(json.dumps(config))
             m.configure_profile(home,'https://new.example.com','sm_'+'b'*32)
@@ -31,7 +31,7 @@ class SetupTest(unittest.TestCase):
             self.assertEqual((personal/'settings.json').read_text(),'{"personal":true}')
     def test_separate_profile_adds_compaction_without_replacing_user_values(self):
         with tempfile.TemporaryDirectory() as temp:
-            home=Path(temp).resolve();profile=home/'.config/control-usage/claude';profile.mkdir(parents=True)
+            home=Path(temp).resolve();profile=home/'.config/vimal-code/claude';profile.mkdir(parents=True)
             settings=profile/'settings.json';settings.write_text(json.dumps({'env':{'CLAUDE_CODE_AUTO_COMPACT_WINDOW':'120000'}}))
             m.configure_profile(home,'https://example.com',self.key)
             env=json.loads(settings.read_text())['env']
@@ -42,12 +42,12 @@ class SetupTest(unittest.TestCase):
             m.remove_profile(home)
             env=json.loads(settings.read_text())['env']
             self.assertEqual(env['CLAUDE_CODE_AUTO_COMPACT_WINDOW'],'120000')
-            self.assertFalse((home/'.config/control-usage/separate-profile-added.json').exists())
+            self.assertFalse((home/'.config/vimal-code/separate-profile-added.json').exists())
     def test_separate_profile_undo_keeps_a_later_user_edit(self):
         with tempfile.TemporaryDirectory() as temp:
             home=Path(temp).resolve()
             m.configure_profile(home,'https://example.com',self.key)
-            settings=home/'.config/control-usage/claude/settings.json'
+            settings=home/'.config/vimal-code/claude/settings.json'
             data=json.loads(settings.read_text())
             self.assertEqual(data['env']['CLAUDE_CODE_AUTO_COMPACT_WINDOW'],'800000')
             data['env']['CLAUDE_CODE_AUTO_COMPACT_WINDOW']='700000';settings.write_text(json.dumps(data))
@@ -57,13 +57,28 @@ class SetupTest(unittest.TestCase):
             home=Path(temp).resolve()
             m.configure_profile(home,'https://example.com',self.key)
             m.remove_profile(home)
-            self.assertNotIn('CLAUDE_CODE_AUTO_COMPACT_WINDOW',json.loads((home/'.config/control-usage/claude/settings.json').read_text())['env'])
+            self.assertNotIn('CLAUDE_CODE_AUTO_COMPACT_WINDOW',json.loads((home/'.config/vimal-code/claude/settings.json').read_text())['env'])
+    def test_a_profile_from_before_the_rename_is_updated_and_undone_in_place(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            home=Path(temp).resolve()
+            with patch.object(m,'FOLDER',m.EARLIER_FOLDER),patch.object(m,'MARKER',m.EARLIER_MARKER):
+                launcher=m.configure_profile(home,'https://example.com',self.key)
+            old=home/m.EARLIER_FOLDER;settings=old/'claude/settings.json'
+            (old/'claude/history.jsonl').write_text('kept')
+            m.configure_profile(home,'https://new.example.com','sm_'+'b'*32)
+            self.assertEqual(json.loads(settings.read_text())['env']['ANTHROPIC_AUTH_TOKEN'],'sm_'+'b'*32)
+            self.assertIn(str(old/'claude'),launcher.read_text())
+            self.assertFalse((home/m.FOLDER).exists())
+            m.remove_profile(home)
+            self.assertFalse(launcher.exists());self.assertNotIn('ANTHROPIC_AUTH_TOKEN',json.loads(settings.read_text())['env'])
+            self.assertEqual((old/'claude/history.jsonl').read_text(),'kept')
     def test_rejects_unowned_launcher_and_symlink_without_writing_key(self):
         with tempfile.TemporaryDirectory() as temp:
             home=Path(temp).resolve();binary=home/'.local/bin';binary.mkdir(parents=True);(binary/'claude-work').write_text('user script')
             with self.assertRaises(ValueError):m.configure_profile(home,'https://example.com','sm_'+'a'*32)
-            self.assertFalse((home/'.config/control-usage/claude/settings.json').exists())
-            (binary/'claude-work').unlink();(home/'.config/control-usage/claude/settings.json').symlink_to(home/'target')
+            self.assertFalse((home/'.config/vimal-code/claude/settings.json').exists())
+            (binary/'claude-work').unlink();(home/'.config/vimal-code/claude/settings.json').symlink_to(home/'target')
             with self.assertRaises(ValueError):m.configure_profile(home,'https://example.com','sm_'+'a'*32)
             self.assertFalse((home/'target').exists())
     def test_rejects_invalid_origin_and_upstream_credentials(self):
@@ -85,7 +100,7 @@ class DirectSetupTest(unittest.TestCase):
             settings.write_text(json.dumps(original))
             credential = folder / '.credentials.json'; credential.write_text('do not read or alter')
             m.configure(home, 'https://example.com', self.key)
-            backup = home / '.config/control-usage/direct-setup-backup.json'
+            backup = home / '.config/vimal-code/direct-setup-backup.json'
             self.assertEqual(json.loads(backup.read_text())['original'], original)
             for private in (settings, backup):
                 if os.name == 'posix':
@@ -106,6 +121,24 @@ class DirectSetupTest(unittest.TestCase):
             self.assertEqual(credential.read_text(), 'do not read or alter')
             self.assertFalse((home / '.local/bin/claude-work').exists())
             m.remove(home)  # idempotent
+
+    def test_a_setup_from_before_the_rename_keeps_its_first_backup_until_undone(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp).resolve(); folder = home / '.claude'; folder.mkdir()
+            settings = folder / 'settings.json'; original = {'env': {'ANTHROPIC_API_KEY': 'prior-private-key'}, 'model': 'keep'}
+            settings.write_text(json.dumps(original))
+            with patch.object(m, 'FOLDER', m.EARLIER_FOLDER): m.configure(home, 'https://example.com', self.key)
+            backup = home / m.EARLIER_FOLDER / 'direct-setup-backup.json'
+            m.configure(home, 'https://new.example.com', 'sm_' + 'b' * 32)
+            self.assertEqual(json.loads(backup.read_text())['original'], original)
+            self.assertFalse((home / m.FOLDER).exists())
+            self.assertEqual(m.remove(home), [])
+            self.assertEqual(json.loads(settings.read_text()), original)
+            self.assertFalse(backup.exists())
+            m.configure(home, 'https://example.com', self.key)  # after an undo, a new setup uses the new folder
+            self.assertTrue((home / m.FOLDER / 'direct-setup-backup.json').exists()); self.assertFalse(backup.exists())
+            self.assertEqual(m.remove(home), []); self.assertEqual(json.loads(settings.read_text()), original)
 
     def test_managed_settings_file_matches_installer_values(self):
         path = Path(__file__).resolve().parents[2] / 'deploy/claude-code-managed-settings.json'
@@ -152,7 +185,7 @@ class DirectSetupTest(unittest.TestCase):
             home = Path(temp).resolve()
             settings = m.configure(home, 'https://example.com', self.key)
             # Recreate the state an installer without compaction settings left behind.
-            backup = home / '.config/control-usage/direct-setup-backup.json'
+            backup = home / '.config/vimal-code/direct-setup-backup.json'
             state = json.loads(backup.read_text()); state.pop('added'); state.pop('added_previous')
             backup.write_text(json.dumps(state))
             data = json.loads(settings.read_text())
@@ -199,7 +232,7 @@ class DirectSetupTest(unittest.TestCase):
                 if kind == 'symlink': settings.symlink_to(home / 'target')
                 else: settings.write_text('{broken' if kind == 'malformed' else '{"env":[]}' if kind == 'invalid-env' else '{}')
                 if kind == 'backup-link':
-                    state = home / '.config/control-usage'; state.mkdir(parents=True)
+                    state = home / '.config/vimal-code'; state.mkdir(parents=True)
                     (state / 'direct-setup-backup.json').symlink_to(home / 'target')
                 before = settings.read_text() if settings.exists() else None
                 with self.assertRaises(ValueError): m.configure(home, 'https://example.com', self.key)
@@ -228,7 +261,7 @@ class DirectSetupTest(unittest.TestCase):
     def assert_private_acl(self, path):
         script = r"""
 $ErrorActionPreference = 'Stop'
-$acl = Get-Acl -LiteralPath $env:CONTROL_USAGE_TEST_PATH
+$acl = Get-Acl -LiteralPath $env:VIMAL_CODE_TEST_PATH
 $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 if (-not $acl.AreAccessRulesProtected) { throw 'inherited' }
 if ($acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value -ne $sid) { throw 'wrong owner' }
@@ -239,12 +272,12 @@ foreach ($rule in $rules) {
 }
 """
         subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script],
-                       env={**os.environ, 'CONTROL_USAGE_TEST_PATH': str(path),
+                       env={**os.environ, 'VIMAL_CODE_TEST_PATH': str(path),
                             'PSModulePath': str(Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/Modules')}, check=True,
                        capture_output=True, timeout=30)
 
     def test_unicode_settings_and_bom(self):
-        with tempfile.TemporaryDirectory(prefix='control usage ') as temp:
+        with tempfile.TemporaryDirectory(prefix='vimal code ') as temp:
             home = Path(temp).resolve() / 'équipe'; home.mkdir()
             folder = home / '.claude'; folder.mkdir()
             settings = folder / 'settings.json'
@@ -279,7 +312,7 @@ foreach ($rule in $rules) {
                 for process in processes:
                     output = process.communicate(timeout=120)
                     self.assertEqual(process.returncode, 0, output)
-                state = json.loads((home / '.config/control-usage/direct-setup-backup.json').read_text())
+                state = json.loads((home / '.config/vimal-code/direct-setup-backup.json').read_text())
                 self.assertEqual(state['original'], {'model': 'keep'})
                 m.remove(home)
                 self.assertEqual(json.loads((folder / 'settings.json').read_text()), {'model': 'keep'})
@@ -306,18 +339,18 @@ foreach ($rule in $rules) {
                 m.windows_access(folder / 'empty-fixture', private=True)
             self.assert_private_acl(folder)
 
-    @unittest.skipUnless(os.name == 'nt' and os.environ.get('CONTROL_USAGE_ADMIN_OWNED_HOME'), 'CI-created administrator-owned fixture for a normal user')
+    @unittest.skipUnless(os.name == 'nt' and os.environ.get('VIMAL_CODE_ADMIN_OWNED_HOME'), 'CI-created administrator-owned fixture for a normal user')
     def test_normal_user_repairs_prior_admin_setup_without_losing_settings(self):
-        home = Path(os.environ['CONTROL_USAGE_ADMIN_OWNED_HOME'])
+        home = Path(os.environ['VIMAL_CODE_ADMIN_OWNED_HOME'])
         settings = home / '.claude/settings.json'
         original = json.loads(settings.read_text())
         expected = 'S-1-5-32-544'
         def owner(path):
             result = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
-                '(Get-Acl -LiteralPath $env:CONTROL_USAGE_TEST_PATH).GetOwner([System.Security.Principal.SecurityIdentifier]).Value'],
-                env={**os.environ, 'CONTROL_USAGE_TEST_PATH': str(path)}, capture_output=True, text=True, check=True)
+                '(Get-Acl -LiteralPath $env:VIMAL_CODE_TEST_PATH).GetOwner([System.Security.Principal.SecurityIdentifier]).Value'],
+                env={**os.environ, 'VIMAL_CODE_TEST_PATH': str(path)}, capture_output=True, text=True, check=True)
             return result.stdout.strip()
-        state = home / '.config/control-usage'
+        state = home / '.config/vimal-code'
         for path in (settings.parent, settings, state, state / 'direct-setup.lock'):
             self.assertEqual(owner(path), expected)
         m.configure(home, 'https://example.com', self.key)
@@ -330,7 +363,7 @@ foreach ($rule in $rules) {
         self.assertEqual(json.loads(settings.read_text()), original)
         self.assertEqual((home / '.claude/.credentials.json').read_text(), 'untouched fixture')
 
-    @unittest.skipUnless(os.name == 'nt' and os.environ.get('CONTROL_USAGE_ELEVATED_TEST') == '1', 'Elevated CI fixture ownership checks')
+    @unittest.skipUnless(os.name == 'nt' and os.environ.get('VIMAL_CODE_ELEVATED_TEST') == '1', 'Elevated CI fixture ownership checks')
     def test_administrator_owner_is_normalized_but_other_owner_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp).resolve() / 'private'; folder.mkdir()

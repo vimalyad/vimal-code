@@ -86,8 +86,9 @@ test('unexpected failures do not echo raw secrets and oversized results fail exp
 
 test('guide resources, search and prompts are complete without accessing an API',async()=>{
  const f=await fixture();try{
-  assert.equal((await f.client.listResources()).resources.length,2);
-  const guide=await f.client.readResource({uri:'control-usage://admin-guide'});assert.match(guide.contents[0].text,/## Session and weekly limits/);
+  assert.equal((await f.client.listResources()).resources.length,4);
+  assert.match((await f.client.readResource({uri:'control-usage://admin-guide'})).contents[0].text,/## Session and weekly limits/);
+  const guide=await f.client.readResource({uri:'vimal-code://admin-guide'});assert.match(guide.contents[0].text,/## Session and weekly limits/);
   const result=await call(f.client,'search_admin_guide',{query:'CSRF',guide:'mcp'});assert.ok(result.structuredContent.data.length>0);
   assert.equal((await f.client.listPrompts()).prompts.length,2);
   const prompt=await f.client.getPrompt({name:'investigate-request',arguments:{requestId:'r-1'}});assert.match(prompt.messages[0].content.text,/r-1/);
@@ -97,11 +98,11 @@ test('guide resources, search and prompts are complete without accessing an API'
 
 test('real stdio client negotiates protocol and reads docs; absent session fails without a credential leak',async()=>{
  const client=new Client({name:'stdio-test',version:'1.0.0'});
- const transport=new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL('../dist/index.js',import.meta.url))],stderr:'pipe',env:{CONTROL_USAGE_URL:'https://example.invalid',CONTROL_USAGE_MCP_SESSION_FILE:'/nonexistent/control-usage-test-session'}});
+ const transport=new StdioClientTransport({command:process.execPath,args:[fileURLToPath(new URL('../dist/index.js',import.meta.url))],stderr:'pipe',env:{VIMAL_CODE_URL:'https://example.invalid',VIMAL_CODE_MCP_SESSION_FILE:'/nonexistent/vimal-code-test-session'}});
  try{
   await client.connect(transport);assert.equal((await client.listTools()).tools.length,31);
   const result=await call(client,'get_status');assert.equal(result.isError,true);assert.match(result.content[0].text,/Private MCP session/);
-  const guide=await client.readResource({uri:'control-usage://mcp-guide'});assert.match(guide.contents[0].text,/## Configure the MCP client/);
+  const guide=await client.readResource({uri:'vimal-code://mcp-guide'});assert.match(guide.contents[0].text,/## Configure the MCP client/);
  }finally{await client.close();}
 });
 
@@ -163,7 +164,7 @@ test('the guide tables match the full reporting and action registries',async()=>
  try{
   const {tools}=await f.client.listTools();
   assert.equal(tools.length,39);
-  const guide=(await f.client.readResource({uri:'control-usage://mcp-guide'})).contents[0].text;
+  const guide=(await f.client.readResource({uri:'vimal-code://mcp-guide'})).contents[0].text;
   const documented=[...guide.matchAll(/^\| `([a-z_]+)` \|/gm)].map(match=>match[1]);
   assert.deepEqual(documented.sort(),tools.map(t=>t.name).filter(n=>!n.startsWith('read_request_')).sort());
  }finally{await f.close();}

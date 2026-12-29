@@ -25,6 +25,7 @@ def is_local_image_id(image):
 
 
 def is_immutable_image(image):
+    # The second registry name belongs to releases kept for rollback.
     return is_local_image_id(image) or (isinstance(image,str) and re.fullmatch(
         r"ghcr\.io/(?:vimalyad/vimal-code|vimalkryadav/control-usage)@sha256:[0-9a-f]{64}",image) is not None)
 
@@ -32,7 +33,7 @@ def is_immutable_image(image):
 def prepare_image(image,sha,require_audit_contract=False):
     """Registry digests are pulled; local immutable IDs must already exist on this host."""
     if not is_immutable_image(image) or not re.fullmatch(r"[0-9a-f]{40}",sha or ""):
-        raise ValueError("An immutable control-usage registry digest or full local image ID and Git SHA are required")
+        raise ValueError("An immutable vimal-code registry digest or full local image ID and Git SHA are required")
     local=is_local_image_id(image)
     if not local:
         # A digest names exact content, so an image that is already here needs no download or registry login.
@@ -436,7 +437,7 @@ def deploy(args):
             release = previous["release"]
         else:
             if not is_immutable_image(args.image):
-                raise ValueError("An immutable control-usage GHCR digest or full local image ID is required")
+                raise ValueError("An immutable vimal-code GHCR digest or full local image ID is required")
             if not re.fullmatch(r"[0-9a-f]{40}", args.sha or ""):
                 raise ValueError("Full Git SHA required")
             order = release_order(manifest["slots"][old]["sha"], args.sha)

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>control-usage · redesign mock-up</title>
+<title>vimal-code · redesign mock-up</title>
 <style>
 :root{color-scheme:dark;
   --bg:#0d1117;--bg-subtle:#151b23;--bg-inset:#010409;--fg:#f0f6fc;--fg-muted:#9198a1;--border:#3d444d;--border-muted:#2a313c;
@@ -91,7 +91,7 @@ pre.cmd{background:var(--bg-inset);border:1px solid var(--border);border-radius:
 <div class="mock-bar"><strong>Mock-up</strong> Sample data · dark theme only · hover any chart · <span class="sp"></span>
   View as: <button class="btn sm" id="asAdmin">Admin</button><button class="btn sm" id="asMember">Member</button></div>
 <header class="hdr">
-  <div class="hdr-top"><span class="logo"><i></i>control-usage</span><span class="crumb" id="crumb"></span>
+  <div class="hdr-top"><span class="logo"><i></i>vimal-code</span><span class="crumb" id="crumb"></span>
     <span class="search">⌕ Jump to member, key, request ID…  <span class="mono">/</span></span><span class="avatar" id="av">VY</span></div>
   <nav class="tabs" id="tabs"></nav>
 </header>
@@ -220,7 +220,7 @@ usage:()=>`${annot('Sub-tabs keep one topic per screen. Route split = one 100% b
 members:()=>`${annot('Directory with a usage sparkline per member; click through to the member page.')}
 <div class="titlebar"><div><h1>Members</h1><p class="sub">13 members · 2 pending requests</p></div><span class="sp"></span><a class="btn" href="#requests-access">Access requests <span class="count">2</span></a><button class="btn primary">New member</button></div>
 <div style="display:flex;gap:8px;margin-bottom:16px"><input class="input" placeholder="Find a member…"><button class="btn">Status ▾</button><button class="btn">Profile ▾</button></div>
-<div class="box">${[['Vimal Kumar Yadav','@vimalyad','Admin',3,1],['Asha Verma','@asha','Default',2,0],['Kabir Singh','@kabir','Default',1,0],['Coder-Task-Gen-Pipeline','@task-gen','Admin',1,1],['Riya Sharma','@riya','Default',1,0]].map(m=>`<div class="row"><span class="avatar">${m[0][0]}</span><div class="main"><div class="t"><a href="#member">${m[0]}</a> <span class="m">${m[1]}</span></div><div class="m">${m[3]} key${m[3]>1?'s':''} · ${L(m[2],m[2]==='Admin'?'purple':'blue')}</div></div>${spark(Array.from({length:14},()=>rnd()*100))}${m[4]?L('Managed by Admin','purple'):L('✓ Active','good')}</div>`).join('')}</div>`,
+<div class="box">${[['Vimal Kumar Yadav','@vimalyad','Admin',3,1],['Asha Verma','@asha','Default',2,0],['Kabir Singh','@kabir','Default',1,0],['Build pipeline','@pipeline','Admin',1,1],['Riya Sharma','@riya','Default',1,0]].map(m=>`<div class="row"><span class="avatar">${m[0][0]}</span><div class="main"><div class="t"><a href="#member">${m[0]}</a> <span class="m">${m[1]}</span></div><div class="m">${m[3]} key${m[3]>1?'s':''} · ${L(m[2],m[2]==='Admin'?'purple':'blue')}</div></div>${spark(Array.from({length:14},()=>rnd()*100))}${m[4]?L('Managed by Admin','purple'):L('✓ Active','good')}</div>`).join('')}</div>`,
 member:()=>`<p><a href="#members">← Members</a></p>
 <div class="titlebar"><span class="avatar" style="width:48px;height:48px;font-size:18px">A</span><div><h1>Asha Verma</h1><p class="sub">@asha · member since 4 Nov · ${L('✓ Active','good')}</p></div></div>
 <div class="stats">${kpi('Requests · 30 d','8.4K','<span class="up">▲ 8%</span>',Array.from({length:30},()=>200+rnd()*200))}${kpi('Tokens · 30 d','390M','',Array.from({length:30},()=>rnd()),'var(--s-codex)')}${kpi('Limit hits','2','this week')}${kpi('Paid API','$3.10','from Default pot')}</div>
@@ -238,7 +238,7 @@ keys:()=>`${annot('Flow diagram answers "where does each key’s traffic go?" at
 <div class="titlebar"><div><h1>Keys</h1><p class="sub">15 active keys across 13 members</p></div><span class="sp"></span><a class="btn" href="#profiles">Manage profiles</a></div>
 <div class="box"><div class="box-h"><b>Traffic flow this week</b><span class="m">keys → profiles → accounts (K requests)</span></div><div class="box-b">${flow()}</div></div>
 <div class="box"><div class="box-h"><input type="checkbox"><b>3 selected</b><span class="sp"></span><input class="input" placeholder="Filter keys…" style="width:200px"><button class="btn sm">Apply profile… ▾</button></div>
-${[['Work laptop','Asha Verma','Default'],['Main','Vimal Kumar Yadav','Admin'],['Pipeline','Coder-Task-Gen-Pipeline','Admin'],['Default','Kabir Singh','Default']].map(k=>`<div class="row"><input type="checkbox" ${k[2]==='Default'?'checked':''}><div class="main"><div class="t">${k[0]} <span class="m">· ${k[1]}</span></div></div>${spark(Array.from({length:14},()=>rnd()*100),k[2]==='Admin'?'#9887ef':'var(--s-claude)')}${L(k[2],k[2]==='Admin'?'purple':'blue')}</div>`).join('')}</div>`,
+${[['Work laptop','Asha Verma','Default'],['Main','Vimal Kumar Yadav','Admin'],['Pipeline','Build pipeline','Admin'],['Default','Kabir Singh','Default']].map(k=>`<div class="row"><input type="checkbox" ${k[2]==='Default'?'checked':''}><div class="main"><div class="t">${k[0]} <span class="m">· ${k[1]}</span></div></div>${spark(Array.from({length:14},()=>rnd()*100),k[2]==='Admin'?'#9887ef':'var(--s-claude)')}${L(k[2],k[2]==='Admin'?'purple':'blue')}</div>`).join('')}</div>`,
 settings:()=>P.profiles(),
 profiles:()=>sp('profiles',`${annot('Each profile card shows its pot as a progress bar with a projected-by-Monday marker, and its accounts as colored chips.')}
 <div class="titlebar"><div><h2>Profiles</h2><p class="sub">A profile sets a key's limits, accounts and paid budget.</p></div><span class="sp"></span><button class="btn primary">New profile</button></div>

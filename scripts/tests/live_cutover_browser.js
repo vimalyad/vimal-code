@@ -1,14 +1,14 @@
 // Install through Playwright's page executor on an authenticated admin Operations page.
-// Then call window.controlUsageCutover.start(beforeSha, afterSha) from page.evaluate.
+// Then call window.vimalCodeCutover.start(beforeSha, afterSha) from page.evaluate.
 // This never starts a deployment or makes a provider request. Do not navigate while running.
 async (page) => {
   if (new URL(page.url()).pathname !== '/manage') throw new Error('Open the authenticated admin page first');
   return await page.evaluate(() => {
-    if (window.controlUsageCutover?.running) throw new Error('A cutover probe is already running');
+    if (window.vimalCodeCutover?.running) throw new Error('A cutover probe is already running');
     let running = false, result = null;
     const copy = value => JSON.parse(JSON.stringify(value));
     const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
-    window.controlUsageCutover = {
+    window.vimalCodeCutover = {
       get running() { return running; },
       snapshot() { return result ? copy(result) : null; },
       start(before, after) {
@@ -38,7 +38,7 @@ async (page) => {
                   headers: { 'Content-Type': 'application/json', 'X-Portal-Request': '1', 'X-CSRF-Token': session.csrfToken },
                   signal: AbortSignal.any([abort.signal, AbortSignal.timeout(45000)]) });
                 row.status = response.status;
-                const release = response.headers.get('x-control-usage-release');
+                const release = response.headers.get('x-vimal-code-release') ?? response.headers.get('x-control-usage-release'); // An older release can still be serving or restored.
                 row.release = sha(release) ? release : null;
                 if (row.status !== 200 || row.release !== expectedRelease || !response.headers.get('content-type')?.includes('text/event-stream') || !response.body) throw new Error('unexpected_response');
                 reader = response.body.getReader();

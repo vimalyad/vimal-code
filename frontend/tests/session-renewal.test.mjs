@@ -9,8 +9,11 @@ let tabs = 0;
 const openTab = () => import('data:text/javascript;base64,' + Buffer.from(compiled + '\n// tab ' + ++tabs).toString('base64'));
 
 function browserLocks() {
-  let last = Promise.resolve();
-  return { request: (_, work) => { const run = last.then(work); last = run.catch(() => {}); return run; } };
+  const pending = new Map();
+  return { request: (name, work) => {
+    const run = (pending.get(name) ?? Promise.resolve()).then(work);
+    pending.set(name, run.catch(() => {})); return run;
+  } };
 }
 /** Rotation as in SessionService: a used refresh token repeats its pair for 30 seconds, then ends the whole login. */
 function login() {

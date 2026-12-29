@@ -11,7 +11,7 @@ test. The browser cancels after 15 seconds for the quick profile or 45 seconds f
 the deployment profile, or when the operator leaves the page. Both profiles
 share a 20-stream limit per application instance. The long probe keeps an existing
 deployment drain reservation until completion/disconnect, just like the quick
-probe. Neither button initiates a deployment. `X-Control-Usage-Release` identifies
+probe. Neither button initiates a deployment. `X-Vimal-Code-Release` identifies
 the serving app release, allowing a cutover test to distinguish old and new streams.
 
 The probe never calls Anthropic/OpenAI, consumes a member key, writes request
@@ -105,7 +105,7 @@ evidence. [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directive
 
 The repeatable browser harness is `scripts/tests/live_cutover_browser.js`. Install
 it using Playwright's page executor on an authenticated administrator `/manage`
-page, then call `window.controlUsageCutover.start(beforeSha, afterSha)` through
+page, then call `window.vimalCodeCutover.start(beforeSha, afterSha)` through
 `page.evaluate`. Both values must be distinct, full release SHAs. Start it just
 before an already authorized deployment begins; this harness never deploys or
 rolls back anything. Both releases must support `profile=deployment`.
@@ -119,7 +119,7 @@ at most 16 KiB. Individual requests time out after 45 seconds; the entire run is
 bounded to 85 seconds. A missed cutover window fails the experiment rather than
 claiming continuity. Do not navigate or reload the browser tab while it is running.
 
-Read `window.controlUsageCutover.snapshot()` through `page.evaluate` until its
+Read `window.vimalCodeCutover.snapshot()` through `page.evaluate` until its
 state is no longer `running`. Save that JSON in an ignored local artifact file,
 then verify it independently:
 

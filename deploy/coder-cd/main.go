@@ -153,13 +153,13 @@ func run() error {
 		return errors.New("Unexpected arguments")
 	}
 	if !*probe && (!regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(*sha) || !regexp.MustCompile(`^ghcr\.io/vimalyad/vimal-code@sha256:[0-9a-f]{64}$`).MatchString(*image)) {
-		return errors.New("Full main SHA and immutable control-usage GHCR digest required")
+		return errors.New("Full main SHA and immutable vimal-code GHCR digest required")
 	}
 	token, err := readToken(*tokenFile)
 	if err != nil {
 		return err
 	}
-	config, err := os.MkdirTemp("", "control-usage-coder-config-")
+	config, err := os.MkdirTemp("", "vimal-code-coder-config-")
 	if err != nil {
 		return err
 	}

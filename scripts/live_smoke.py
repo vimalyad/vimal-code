@@ -25,7 +25,7 @@ local = 'http://127.0.0.1:8180'
 
 def request(origin, path, token, body=None, method=None):
     headers = {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json',
-               'anthropic-version': '2023-06-01', 'User-Agent': 'subscription-meter-live-test/0.1'}
+               'anthropic-version': '2023-06-01', 'User-Agent': 'vimal-code-live-test/0.1'}
     return authorize(urllib.request.Request(origin + path, data=json.dumps(body).encode() if body is not None else None,
                                   headers=headers, method=method), root, admin)
 

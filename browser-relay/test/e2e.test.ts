@@ -212,7 +212,7 @@ describe('browser relay end to end', () => {
     const dir = mkdtempSync(join(tmpdir(), 'relay-zip-'));
     writeFileSync(join(dir, 'ext.zip'), Buffer.from(await response.arrayBuffer()));
     execFileSync('unzip', ['-q', join(dir, 'ext.zip'), '-d', dir]);
-    const unpacked = join(dir, 'control-usage-browser');
+    const unpacked = join(dir, 'vimal-code-browser');
     assert.deepEqual(JSON.parse(readFileSync(join(unpacked, 'config.json'), 'utf8')), { relayUrl });
     // Only the key and a name are entered; the relay address comes from the download.
     const before = relay.devices.list('alice').length;

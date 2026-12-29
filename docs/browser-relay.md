@@ -27,11 +27,14 @@ Laptop B Chrome ─┼──► relay (/browser on the platform) ◄── MCP o
    names your relay. If you use a [permanent address](permanent-address.md), enter it as the
    **Relay address** in step 3, followed by `/browser`.
 2. Open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked**, and select the
-   unzipped `control-usage-browser` folder.
+   unzipped `vimal-code-browser` folder.
 3. Open the extension’s **Settings**, paste your member key (the key Claude Code uses with the gateway),
    name this browser (for example “Work laptop”), and save. The popup shows **Connected**.
 
 Repeat on the other laptop with a different name.
+
+To update an installed extension, replace the files in the folder Chrome already loads and select
+**Reload** there. Loading a new folder instead adds a second extension without your key.
 
 ## Connect your agent
 
@@ -41,7 +44,7 @@ The MCP endpoint is `https://YOUR_PLATFORM_HOST/browser/mcp`, with your member k
 
 ```sh
 claude mcp add --transport http browser https://YOUR_PLATFORM_HOST/browser/mcp \
-  --header "Authorization: Bearer $CONTROL_USAGE_KEY"
+  --header "Authorization: Bearer $VIMAL_CODE_KEY"
 ```
 
 **Codex** (`~/.codex/config.toml`)
@@ -49,7 +52,7 @@ claude mcp add --transport http browser https://YOUR_PLATFORM_HOST/browser/mcp \
 ```toml
 [mcp_servers.browser]
 url = "https://YOUR_PLATFORM_HOST/browser/mcp"
-bearer_token_env_var = "CONTROL_USAGE_KEY"
+bearer_token_env_var = "VIMAL_CODE_KEY"
 ```
 
 ## Choosing a laptop

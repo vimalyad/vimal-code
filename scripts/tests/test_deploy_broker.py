@@ -1,8 +1,11 @@
 import json
 from pathlib import Path
+import re
+import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import deploy_broker as broker
@@ -43,6 +46,25 @@ class DeployBrokerTest(unittest.TestCase):
             self.run_deploy(["unhealthy", "healthy"])
         self.assertEqual(self.started, [IMAGE, OLD])
         self.assertNotIn("broker", self.stored())
+
+    def test_images_from_before_and_after_the_rename_both_start(self):
+        """Restoring the previous broker runs it under this checkout's compose file."""
+        root = Path(__file__).resolve().parents[2]
+        text = (root / "compose.bluegreen.yaml").read_text() + (root / "compose.audit.yaml").read_text()
+        commands = re.findall(r"entrypoint: \[sh, -c, '(.*?)', sh\]", text, re.S)
+        self.assertEqual(len(commands), 4)
+        folder = Path(tempfile.mkdtemp())
+        (folder / "java").write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n'); (folder / "java").chmod(0o755)
+        for package in ("dev/vimalcode", "dev/subscriptionmeter"):
+            jar = folder / "app.jar"
+            with zipfile.ZipFile(jar, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("BOOT-INF/classes/" + package + "/broker/BrokerMain.class", "code " * 1000)
+            for command in commands:
+                script = re.sub(r"\n\s*", " ", command).replace("$$", "$").replace("/app/app.jar", str(jar))
+                output = subprocess.run(["sh", "-c", script, "sh", "--apply", "two words"], capture_output=True, text=True, check=True,
+                                        env={"PATH": str(folder) + ":/usr/bin:/bin"}).stdout.splitlines()
+                self.assertTrue(output[1].startswith("-Dloader.main=" + package.replace("/", ".") + "."), output)
+                self.assertEqual(output[-2:], ["--apply", "two words"])
 
     def test_refuses_images_other_than_the_active_release(self):
         with self.assertRaisesRegex(RuntimeError, "active release"):

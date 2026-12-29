@@ -27,7 +27,7 @@ export default function AdminDirectKeys() {
         <td>{key.active && <button type="button" disabled={mutation.busy || creating || !!secret} onClick={() => { mutation.clearError(); setRevoking(key); }}>Revoke key</button>}</td></tr>)}
     </Table>}
     {creating && <LimitsForm title="Create OPENAI_KEY" action="Create key" working="Creating…" stored={null} busy={mutation.busy} error={mutation.error}
-      extra={<label>Key name<input maxLength={100} required disabled={mutation.busy} value={name} onChange={event => setName(event.target.value)} placeholder="Meridian QC" /></label>}
+      extra={<label>Key name<input maxLength={100} required disabled={mutation.busy} value={name} onChange={event => setName(event.target.value)} placeholder="Weekly reports" /></label>}
       requireEmbeddingSelection invalid={!name.trim()} onCancel={() => { if (!mutation.busy) setCreating(false); }}
       onSubmit={async limits => {
         try {

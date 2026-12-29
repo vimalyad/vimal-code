@@ -113,11 +113,11 @@ model requests; the explicitly invoked `live_smoke.py` performs a bounded real t
 
 ## Coder deployment
 
-Directory: `/home/coder/subscription-meter` in `bugpolice-control`.
-The Compose project, containers, network, and volumes are independent of BugPolice.
+Directory: `/home/coder/subscription-meter` in the `vimal-coder` workspace.
+The Compose project, containers, network, and volumes are independent of other projects there.
 
 ```sh
-coder port-forward bugpolice-control --tcp 8180:8180 --tcp 9190:9190
+coder port-forward vimal-coder --tcp 8180:8180 --tcp 9190:9190
 ```
 
 The member portal is available at the Cloudflare HTTPS root URL, and the admin
@@ -279,7 +279,7 @@ data. The same account session is used by the portal and admin console; roles ar
 checked from the database on every admin request. Sessions and keys do not belong in URLs. Caddy serves the dashboard from the same
 source file as the application, mounted read-only.
 
-On `bugpolice-control`, start the dedicated public proxy and tunnel service:
+On `vimal-coder`, start the dedicated public proxy and tunnel service:
 
 ```sh
 sudo docker compose --profile public up -d --no-deps public-edge
@@ -551,9 +551,9 @@ identified pre-capture smoke batch, and recognized inactive fixture keys/account
 It preserves real subscription history and administrator accounts, and checks those
 invariants before committing. Run it with `psql -v ON_ERROR_STOP=1` only after taking
 a private database backup and stopping the app. Unattributed access rejections are
-retained because their provenance cannot be established. The deployment directory,
-Compose project, and GitHub repository retain their existing `subscription-meter`
-identifiers to keep operational resources stable; the platform name is vimal-code (previously control-usage).
+retained because their provenance cannot be established. The server folders,
+Compose project, containers, volumes and scheduled jobs keep names from before the
+product was called vimal-code, so running services and stored data stay in place.
 
 ### Persistent member terminal setup
 

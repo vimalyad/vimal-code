@@ -150,7 +150,7 @@ export default function PortalApp() {
       signedOut();
       setError('Please sign in again to continue.');
     };
-    window.addEventListener('control-usage:session-expired', expired);
+    window.addEventListener('vimal-code:session-expired', expired);
     void UsageWorkspace.preload();
     getSession(abort.signal)
       .then(async (value) => {
@@ -168,7 +168,7 @@ export default function PortalApp() {
     return () => {
       alive = false;
       abort.abort();
-      window.removeEventListener('control-usage:session-expired', expired);
+      window.removeEventListener('vimal-code:session-expired', expired);
     };
   }, []);
   async function retrySession() {

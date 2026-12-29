@@ -8,7 +8,7 @@ The production environment secret `CODER_SESSION_TOKEN` is an expiring Coder aut
 - Allowed workspace: `c6d209fb-606d-4a28-8e98-ce23313aa909` (`vimal-coder`).
 - Allowed template: `64e5a576-3103-4ef7-b394-c402a3a296c7`.
 
-This grants SSH as the workspace user inside that workspace. It is not a forced-command server credential: a compromised authorized production workflow could use its workspace SSH capability. Keep production secrets out of pull-request workflows, review workflow changes, and rotate or revoke the token promptly. It grants no access to unrelated workspaces. The wrapper accepts only the fixed receiver, a full commit SHA and a canonical control-usage image digest. It does not start stopped workspaces.
+This grants SSH as the workspace user inside that workspace. It is not a forced-command server credential: a compromised authorized production workflow could use its workspace SSH capability. Keep production secrets out of pull-request workflows, review workflow changes, and rotate or revoke the token promptly. It grants no access to unrelated workspaces. The wrapper accepts only the fixed receiver, a full commit SHA and a canonical vimal-code image digest. It does not start stopped workspaces.
 
 ## Coder v2.38.4 compatibility
 

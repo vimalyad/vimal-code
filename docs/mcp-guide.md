@@ -30,7 +30,7 @@ This setup does not log Claude Code into a different Anthropic account and does 
 From your checkout:
 
 ```sh
-cd /absolute/path/to/subscription-meter
+cd /absolute/path/to/vimal-code
 npm ci --prefix mcp --ignore-scripts
 npm run build --prefix mcp
 python3 mcp/login.py https://YOUR_CURRENT_PLATFORM_HOST
@@ -42,7 +42,7 @@ To use a different private location:
 
 ```sh
 python3 mcp/login.py https://YOUR_CURRENT_PLATFORM_HOST \
-  --session-file /absolute/private/path/control-usage-session.json
+  --session-file /absolute/private/path/vimal-code-session.json
 ```
 
 The URL must be the HTTPS origin only: omit `/manage`, `/gateway`, query strings and credentials. The login helper and bridge reject redirects. If login fails, verify the hostname independently and sign in through the browser to confirm the administrator role; do not disable TLS verification.
@@ -56,14 +56,14 @@ The following example is for clients that accept a `mcpServers` JSON configurati
 ```json
 {
   "mcpServers": {
-    "control-usage-admin": {
+    "vimal-code-admin": {
       "command": "/absolute/path/to/node",
-      "args": ["/absolute/path/to/subscription-meter/mcp/dist/index.js"],
+      "args": ["/absolute/path/to/vimal-code/mcp/dist/index.js"],
       "env": {
-        "CONTROL_USAGE_URL": "https://YOUR_CURRENT_PLATFORM_HOST",
-        "CONTROL_USAGE_MCP_SESSION_FILE": "/absolute/path/to/subscription-meter/secrets/mcp-session.json",
-        "CONTROL_USAGE_MCP_WRITES": "true",
-        "CONTROL_USAGE_MCP_CONTENT": "false"
+        "VIMAL_CODE_URL": "https://YOUR_CURRENT_PLATFORM_HOST",
+        "VIMAL_CODE_MCP_SESSION_FILE": "/absolute/path/to/vimal-code/secrets/mcp-session.json",
+        "VIMAL_CODE_MCP_WRITES": "true",
+        "VIMAL_CODE_MCP_CONTENT": "false"
       }
     }
   }
@@ -72,10 +72,12 @@ The following example is for clients that accept a `mcpServers` JSON configurati
 
 | Setting | Meaning | Default |
 | --- | --- | --- |
-| `CONTROL_USAGE_URL` | Exact HTTPS platform origin | Required |
-| `CONTROL_USAGE_MCP_SESSION_FILE` | Absolute path to the private origin-bound session file | Required |
-| `CONTROL_USAGE_MCP_WRITES` | Advertise the six named administrative action tools | `false` |
-| `CONTROL_USAGE_MCP_CONTENT` | Enable two capture tools and summary text in `list_sessions` | `false` |
+| `VIMAL_CODE_URL` | Exact HTTPS platform origin | Required |
+| `VIMAL_CODE_MCP_SESSION_FILE` | Absolute path to the private origin-bound session file | Required |
+| `VIMAL_CODE_MCP_WRITES` | Advertise the six named administrative action tools | `false` |
+| `VIMAL_CODE_MCP_CONTENT` | Enable two capture tools and summary text in `list_sessions` | `false` |
+
+A configuration made before these names existed keeps working unchanged. If it also sets a name above, the name above wins.
 
 Boolean settings accept only `true` or `false`. Changing tool exposure requires restarting/reconnecting the MCP process. Replacing the session file after a private re-login does not require restarting it.
 
@@ -88,8 +90,8 @@ See the [official MCP server tutorial](https://github.com/modelcontextprotocol/t
 ## First connection and validation
 
 1. Reconnect the MCP server in your client after installing/building and completing private login.
-2. Confirm its name is `control-usage-admin` and inspect the advertised tools.
-3. Read `control-usage://admin-guide` or call `search_admin_guide` with a narrow topic.
+2. Confirm its name is `vimal-code-admin` and inspect the advertised tools.
+3. Read `vimal-code://admin-guide` or call `search_admin_guide` with a narrow topic.
 4. Call `get_status`, `get_operations` and `get_quota_usage` with no changes to production state.
 5. Confirm the response timestamps and expected account/window data. These reads use existing records and do not generate provider traffic.
 6. Before any action, read the relevant target list and verify the ID and current state. Do not use a random member as a write smoke test.
@@ -177,7 +179,7 @@ The example ID must be replaced with an actual ID returned by the platform; name
 
 ## Administrative action tools
 
-Every action requires `CONTROL_USAGE_MCP_WRITES=true` and `confirm: true`. The bridge obtains a fresh session view and CSRF token internally, verifies the administrator role, and sends one authenticated write. The gateway applies its normal constraints. Actions are never automatically retried.
+Every action requires `VIMAL_CODE_MCP_WRITES=true` and `confirm: true`. The bridge obtains a fresh session view and CSRF token internally, verifies the administrator role, and sends one authenticated write. The gateway applies its normal constraints. Actions are never automatically retried.
 
 | Tool | Required target and values | Effect |
 | --- | --- | --- |
@@ -210,7 +212,7 @@ Action tool annotations mark writes as potentially destructive and non-idempoten
 
 ## Sensitive prompt and response access
 
-The default tool set excludes captured bodies, events and generated session summaries. Enabling content also includes sensitive summary text in `list_sessions`. Set `CONTROL_USAGE_MCP_CONTENT=true` and reconnect only for a trusted client and intended content investigation.
+The default tool set excludes captured bodies, events and generated session summaries. Enabling content also includes sensitive summary text in `list_sessions`. Set `VIMAL_CODE_MCP_CONTENT=true` and reconnect only for a trusted client and intended content investigation.
 
 `read_request_capture` accepts a request ID, one field (`request_body`, `response_body`, `request_headers`, `response_headers`, or `error_message`), an offset and a length. It returns at most 16,384 UTF-16 code units per call, default 4,096, with total length, next offset and capture state. A null value means unavailable, not an empty successful response. Offsets can divide surrogate pairs; reconstruct adjacent slices when exact Unicode text matters.
 
@@ -224,8 +226,8 @@ For large captures, use the dashboard's controlled export instead of trying to l
 
 Resources are bundled repository documentation, not dynamically generated secrets:
 
-- `control-usage://admin-guide` — the complete administrator guide.
-- `control-usage://mcp-guide` — this setup and tool reference.
+- `vimal-code://admin-guide` — the complete administrator guide.
+- `vimal-code://mcp-guide` — this setup and tool reference.
 
 Prompts provide starting instructions and do not execute tools or mutate data themselves:
 

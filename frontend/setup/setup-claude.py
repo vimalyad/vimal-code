@@ -18,7 +18,18 @@ if os.name == 'nt':
 else:
     import fcntl
 
-MARKER = '# control-usage managed launcher v1'
+MARKER = '# vimal-code managed launcher v1'
+FOLDER = '.config/vimal-code'
+# Setups made before the product was renamed keep their key, undo backup and launcher where they are.
+EARLIER_MARKER, EARLIER_FOLDER = '# control-usage managed launcher v1', '.config/control-usage'
+
+def setup_folder(home, name):
+    earlier = home / EARLIER_FOLDER
+    return earlier if os.path.lexists(earlier / name) else home / FOLDER
+
+def our_launcher(path):
+    text = path.read_text()
+    return MARKER in text or EARLIER_MARKER in text
 
 # Accounts behind the gateway accept up to about 1M tokens. Without this,
 # Claude Code compacts only at the model limit, leaving no room for the
@@ -68,7 +79,7 @@ def windows_access(path, private=False):
     # is passed to the child process. Fail closed on unsupported ACL filesystems.
     script = r'''
 $ErrorActionPreference = 'Stop'
-$path = $env:CONTROL_USAGE_ACL_PATH
+$path = $env:VIMAL_CODE_ACL_PATH
 $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
 $existing = Get-Acl -LiteralPath $path
 $owner = $existing.GetOwner([System.Security.Principal.SecurityIdentifier]).Value
@@ -77,7 +88,7 @@ $owner = $existing.GetOwner([System.Security.Principal.SecurityIdentifier]).Valu
 # owner, using access already held by the caller; never enable privileges,
 # invoke takeown, or change an arbitrary user's files.
 if ($owner -notin @($sid.Value, 'S-1-5-32-544')) { exit 21 }
-if ($env:CONTROL_USAGE_ACL_PRIVATE -eq '1') {
+if ($env:VIMAL_CODE_ACL_PRIVATE -eq '1') {
     $directory = [System.IO.Directory]::Exists($path)
     $acl = $existing
     if ($directory) {
@@ -113,8 +124,8 @@ if ($env:CONTROL_USAGE_ACL_PRIVATE -eq '1') {
     executable = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
     try:
         subprocess.run([str(executable), '-NoProfile', '-NonInteractive', '-Command', script],
-                       env={**os.environ, 'CONTROL_USAGE_ACL_PATH': str(path),
-                            'CONTROL_USAGE_ACL_PRIVATE': '1' if private else '0',
+                       env={**os.environ, 'VIMAL_CODE_ACL_PATH': str(path),
+                            'VIMAL_CODE_ACL_PRIVATE': '1' if private else '0',
                             'PSModulePath': str(executable.parent / 'Modules')},
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                        timeout=30, check=True)
@@ -151,7 +162,7 @@ def regular(path):
 
 def atomic(path, content, mode):
     regular(path)
-    fd, name = tempfile.mkstemp(prefix='.control-usage-', dir=path.parent)
+    fd, name = tempfile.mkstemp(prefix='.vimal-code-', dir=path.parent)
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as out:
             if os.name == 'nt': windows_access(Path(name), private=True)
@@ -172,7 +183,8 @@ def configure_profile(home, url, token):
     url = origin(url)
     if not re.fullmatch(r'sm_[A-Za-z0-9_-]{16,200}', token):
         raise ValueError('Enter your raw vimal-code member key (sm_...), not an upstream credential.')
-    profile = home / '.config/control-usage/claude'
+    folder = setup_folder(home, 'claude')
+    profile = folder / 'claude'
     binary_dir = home / '.local/bin'
     # Do not change permissions on a shared user's existing bin directory.
     for target in (profile, binary_dir):
@@ -183,7 +195,7 @@ def configure_profile(home, url, token):
     if binary_dir.stat().st_uid != os.getuid(): raise ValueError('Launcher directory must belong to your user.')
     settings = profile / 'settings.json'; launcher = binary_dir / 'claude-work'
     regular(settings); regular(launcher)
-    if launcher.exists() and MARKER not in launcher.read_text():
+    if launcher.exists() and not our_launcher(launcher):
         raise ValueError('claude-work already exists and was not created by this installer.')
     data = json.loads(settings.read_text()) if settings.exists() else {}
     if not isinstance(data, dict) or not isinstance(data.get('env', {}), dict):
@@ -193,7 +205,7 @@ def configure_profile(home, url, token):
     for name in ('ANTHROPIC_API_KEY','CLAUDE_CODE_OAUTH_TOKEN','CLAUDE_CODE_USE_BEDROCK','CLAUDE_CODE_USE_VERTEX','CLAUDE_CODE_USE_FOUNDRY'):
         env[name] = ''
     env.update(ANTHROPIC_BASE_URL=url+'/gateway', ANTHROPIC_AUTH_TOKEN=token)
-    record = home / '.config/control-usage/separate-profile-added.json'
+    record = folder / 'separate-profile-added.json'
     previous = read_profile_record(record)
     added = add_compaction(env, previous)
     wrapper = '#!/bin/sh\n'+MARKER+'\n'
@@ -217,15 +229,16 @@ def read_profile_record(path):
     return state['added']
 
 def remove_profile(home):
-    profile = home / '.config/control-usage/claude'
+    folder = setup_folder(home, 'claude')
+    profile = folder / 'claude'
     launcher = home / '.local/bin/claude-work'
     for path in (profile, launcher.parent):
         for parent in [*reversed(path.parents),path]:
             if parent.is_symlink(): raise ValueError('Refusing a symlink in setup paths.')
     regular(launcher)
-    if launcher.exists() and MARKER not in launcher.read_text(): raise ValueError('Unrecognized launcher; nothing removed.')
+    if launcher.exists() and not our_launcher(launcher): raise ValueError('Unrecognized launcher; nothing removed.')
     settings = profile / 'settings.json';regular(settings)
-    record = home / '.config/control-usage/separate-profile-added.json'
+    record = folder / 'separate-profile-added.json'
     added = read_profile_record(record)
     if settings.exists():
         data = json.loads(settings.read_text())
@@ -251,7 +264,7 @@ def read_settings(path):
 
 @contextmanager
 def direct_files(home):
-    folder = home / '.config/control-usage'
+    folder = setup_folder(home, 'direct-setup-backup.json')
     secure_directory(folder)
     lock = folder / 'direct-setup.lock'
     regular(lock)
@@ -378,7 +391,7 @@ def main():
         else:
             configure(home, url, token)
             print('Setup saved in ~/.claude/settings.json. In any new terminal run: claude')
-            print('Private backup: ~/.config/control-usage/direct-setup-backup.json. Run this installer with --remove to undo.')
+            print('Private backup: '+str(setup_folder(home, 'direct-setup-backup.json') / 'direct-setup-backup.json')+'. Run this installer with --remove to undo.')
         print('Saved provider login and shell startup files were not changed.')
         print('Claude Code will compact conversations at '+format(AUTO_COMPACT_WINDOW_TOKENS, ',')+' tokens, below the gateway limit, unless you already set your own value.')
         print('Use /status to check the gateway. Re-run setup after key rotation or a tunnel URL change; restart running sessions.')

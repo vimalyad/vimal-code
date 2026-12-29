@@ -54,7 +54,7 @@ def main():
     parser.add_argument("--postgres-only",action="store_true")
     parser.add_argument("--timescale",action="store_true",help="Use the pinned production Timescale image and explicit hypertable migrations")
     args=parser.parse_args()
-    prefix="control-usage-deploy-test-"+uuid.uuid4().hex[:10]
+    prefix="vimal-code-deploy-test-"+uuid.uuid4().hex[:10]
     resources=[]
     command(["docker","network","create",prefix])
     try:
@@ -85,7 +85,7 @@ def main():
         assert command(psql,input=sql,check=False).returncode != 0
         print("PostgreSQL migration adoption, replay and checksum rejection passed.")
         env=os.environ.copy()
-        env["CONTROL_USAGE_POSTGRES_TEST_URL"]="jdbc:postgresql://127.0.0.1:"+str(port(pg,5432))+"/meter"
+        env["VIMAL_CODE_POSTGRES_TEST_URL"]="jdbc:postgresql://127.0.0.1:"+str(port(pg,5432))+"/meter"
         result=command(["mvn","--batch-mode","--no-transfer-progress","-Dtest=PostgresCoordinationTest","test"],env=env)
         print(result.stdout[-2200:])
         if args.postgres_only:return
