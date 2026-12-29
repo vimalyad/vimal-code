@@ -14,16 +14,16 @@ services:
     environment:
       RELEASE_ID: ${BLUE_RELEASE:-unconfigured}
       DEPLOY_TOKEN_FILE: /run/secrets/deploy-token
-      METER_OPERATIONS_REPORT: /run/control-usage-operations/report.json
+      METER_OPERATIONS_REPORT: /run/vimal-code-operations/report.json
       OPENAI_API_KEY_FILE: /run/secrets/openai-virtual-key
       OPENAI_API_BASE_URL: http://openai-broker:8190
       BROKER_URL: http://openai-broker:8190
       BROKER_ADMIN_TOKEN_FILE: /run/secrets/broker-admin-token
       # Access token published by scripts/refresh_openai_token.py (directory mount so replacements are seen).
-      CODEX_TOKEN_FILE: /run/control-usage-codex/access-token
+      CODEX_TOKEN_FILE: /run/vimal-code-codex/access-token
     volumes:
-      - ./deploy/operations:/run/control-usage-operations:ro
-      - ./secrets/codex-token:/run/control-usage-codex:ro
+      - ./deploy/operations:/run/vimal-code-operations:ro
+      - ./secrets/codex-token:/run/vimal-code-codex:ro
       # Credentials for additional Claude/Codex accounts in the routing pool.
       - ./secrets/extra-credentials:/run/control-usage-extra:ro
     secrets: [deploy-token, openai-virtual-key, broker-admin-token]
@@ -41,16 +41,16 @@ services:
     environment:
       RELEASE_ID: ${GREEN_RELEASE:-unconfigured}
       DEPLOY_TOKEN_FILE: /run/secrets/deploy-token
-      METER_OPERATIONS_REPORT: /run/control-usage-operations/report.json
+      METER_OPERATIONS_REPORT: /run/vimal-code-operations/report.json
       OPENAI_API_KEY_FILE: /run/secrets/openai-virtual-key
       OPENAI_API_BASE_URL: http://openai-broker:8190
       BROKER_URL: http://openai-broker:8190
       BROKER_ADMIN_TOKEN_FILE: /run/secrets/broker-admin-token
       # Access token published by scripts/refresh_openai_token.py (directory mount so replacements are seen).
-      CODEX_TOKEN_FILE: /run/control-usage-codex/access-token
+      CODEX_TOKEN_FILE: /run/vimal-code-codex/access-token
     volumes:
-      - ./deploy/operations:/run/control-usage-operations:ro
-      - ./secrets/codex-token:/run/control-usage-codex:ro
+      - ./deploy/operations:/run/vimal-code-operations:ro
+      - ./secrets/codex-token:/run/vimal-code-codex:ro
       # Credentials for additional Claude/Codex accounts in the routing pool.
       - ./secrets/extra-credentials:/run/control-usage-extra:ro
     secrets: [deploy-token, openai-virtual-key, broker-admin-token]

@@ -1,11 +1,11 @@
 [Unit]
-Description=Hourly control-usage health review and bounded recovery
+Description=Hourly vimal-code health review and bounded recovery
 
 [Timer]
 OnCalendar=hourly
 RandomizedDelaySec=60
 Persistent=true
-Unit=control-usage-recovery.service
+Unit=vimal-code-recovery.service
 
 [Install]
 WantedBy=timers.target

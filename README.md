@@ -78,6 +78,9 @@ Requires JDK 26, Maven 3.6.3+, and Node.js 22.13+ with npm. Maven installs the l
 ```sh
 mvn package
 python3 scripts/bootstrap.py
+# Fresh local install only. Production reuses its existing external volumes.
+docker volume create vimal-code_timescale-data
+docker volume create vimal-code_prometheus-data
 docker compose up -d timescaledb
 python3 scripts/migrate.py --apply --timescale
 docker compose up -d --build app
@@ -113,7 +116,7 @@ model requests; the explicitly invoked `live_smoke.py` performs a bounded real t
 
 ## Coder deployment
 
-Directory: `/home/coder/subscription-meter` in the `vimal-coder` workspace.
+Directory: `/home/coder/vimal-code-runtime` in the `vimal-coder` workspace.
 The Compose project, containers, network, and volumes are independent of other projects there.
 
 ```sh
@@ -135,7 +138,7 @@ an admin account exists. Account sessions use HttpOnly cookies, not localStorage
 Manage the deployment on the workspace:
 
 ```sh
-cd /home/coder/subscription-meter
+cd /home/coder/vimal-code-runtime
 sudo docker compose ps
 sudo docker compose logs --tail=100 app
 python3 scripts/blue_green.py --help
@@ -289,7 +292,7 @@ sudo systemctl enable --now subscription-meter-tunnel.service
 ```
 
 The service is specific to this workspace (`coder` user and
-`/home/coder/subscription-meter`). It runs the already installed
+`/home/coder/vimal-code-runtime`). It runs the already installed
 `/usr/local/bin/cloudflared`, restarts on failure, and leaves other tunnel services
 alone. `public-edge` is a separate container with a loopback-only published port.
 The Caddy image has a file capability, so its bounding set retains only
@@ -464,7 +467,7 @@ The operations check `body_integrity` alerts on any mismatch or error.
 
 Clearing inline bodies frees space inside each daily chunk; new rows reuse it
 in today's chunk. Older chunks return it to disk only when rewritten:
-`CONTROL_USAGE_DOCKER_SUDO=1 python3 scripts/reclaim_capture_space.py` lists
+`VIMAL_CODE_DOCKER_SUDO=1 python3 scripts/reclaim_capture_space.py` lists
 finished chunks, and `--apply` rewrites them one at a time with `VACUUM FULL`,
 checking that the row count is unchanged (it stops otherwise). A chunk with any
 body still awaiting conversion is skipped. Run it after a verified backup.

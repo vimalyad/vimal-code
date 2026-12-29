@@ -1,5 +1,5 @@
 [Unit]
-Description=Copy control-usage database backups off the server, after the nightly backup
+Description=Copy vimal-code database backups off the server, after the nightly backup
 
 [Timer]
 # The nightly backup starts at 01:15 UTC and its dump may take up to an hour.
@@ -8,7 +8,7 @@ OnCalendar=*-*-* 03:15:00 UTC
 OnCalendar=*-*-* 15:15:00 UTC
 RandomizedDelaySec=300
 Persistent=true
-Unit=control-usage-offsite-backup.service
+Unit=vimal-code-offsite-backup.service
 
 [Install]
 WantedBy=timers.target

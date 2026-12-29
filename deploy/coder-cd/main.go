@@ -25,7 +25,7 @@ import (
 
 const workspaceID = "c6d209fb-606d-4a28-8e98-ce23313aa909"
 const deploymentOrigin = "https://coder.scaler.com"
-const receiver = "/home/coder/control-usage-deploy/scripts/receive_release.sh"
+const receiver = "/home/coder/vimal-code-deploy/scripts/receive_release.sh"
 
 func workspaceQuery(method, path string, query url.Values) url.Values {
 	if method == http.MethodGet && path == "/api/v2/workspaces/"+workspaceID {

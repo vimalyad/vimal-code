@@ -29,7 +29,7 @@ class ArchiveRoundTripTest(unittest.TestCase):
     def setUpClass(cls):
         cls.name = 'archive-it-' + uuid.uuid4().hex[:8]
         subprocess.run(['docker', 'run', '-d', '--rm', '--name', cls.name,
-                        '--label', 'com.docker.compose.project=subscription-meter',
+                        '--label', 'com.docker.compose.project=vimal-code',
                         '--label', 'com.docker.compose.service=timescaledb',
                         '-e', 'POSTGRES_USER=meter', '-e', 'POSTGRES_DB=meter', '-e', 'POSTGRES_PASSWORD=integration-only',
                         '-e', 'TIMESCALEDB_TELEMETRY=off', IMAGE], check=True, stdout=subprocess.DEVNULL)
@@ -51,9 +51,9 @@ class ArchiveRoundTripTest(unittest.TestCase):
         (bin_dir / 'rclone').chmod(0o755)
         cls.remote = base / 'remote'
         cls.env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ['PATH'], FAKE_RCLONE_ROOT=str(cls.remote),
-                       FAKE_RCLONE_LOG=str(base / 'rclone.log'), CONTROL_USAGE_ARCHIVE_WORK=str(base / 'work'),
-                       CONTROL_USAGE_ARCHIVE_STATUS=str(base / 'archive-status.json'))
-        cls.env.pop('CONTROL_USAGE_DOCKER_SUDO', None)
+                       FAKE_RCLONE_LOG=str(base / 'rclone.log'), VIMAL_CODE_ARCHIVE_WORK=str(base / 'work'),
+                       VIMAL_CODE_ARCHIVE_STATUS=str(base / 'archive-status.json'))
+        cls.env.pop('VIMAL_CODE_DOCKER_SUDO', None)
         cls.fixture()
 
     @classmethod

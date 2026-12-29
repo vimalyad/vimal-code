@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prune only committed Kafka history older than 3h; retain database audit records.
 
-Runs every 15 minutes (deploy/control-usage-audit-maintenance.timer). The worker's
+Runs every 15 minutes (deploy/vimal-code-audit-maintenance.timer). The worker's
 --prune-committed never removes records past the consumer group's committed offset,
 so unprojected records survive however far the worker lags.
 """
@@ -36,8 +36,8 @@ def main(pressure=False):
             if active not in ('blue','green'):raise RuntimeError('Unknown serving slot')
             state=deploy.api(active)
             if state.get('auditReady') is not False:raise RuntimeError('Capacity rejection no longer active')
-            selector='{reason="LOG_BUDGET",job="subscription-meter",instance="app-'+active+':8180"}'
-            if monitor.query('max(meter_audit_guard_reason'+selector+' and on(instance,job) (up{job="subscription-meter"} == 1))',time.time())!=1:
+            selector='{reason="LOG_BUDGET",job="vimal-code",instance="app-'+active+':8180"}'
+            if monitor.query('max(meter_audit_guard_reason'+selector+' and on(instance,job) (up{job="vimal-code"} == 1))',time.time())!=1:
                 raise RuntimeError('Capacity pressure not verified')
         deploy.compose(['run','--rm','--no-deps','audit-group-init','--prune-committed-now' if pressure else '--prune-committed'],env,True)
         print('Committed Kafka history maintenance completed; database capture retained.')

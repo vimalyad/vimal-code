@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import backup_policy
 
 ROOT = Path(__file__).resolve().parents[1]
-STORE = Path(os.environ.get('CONTROL_USAGE_BACKUP_DIR', '/home/coder/control-usage-backups'))
+STORE = Path(os.environ.get('VIMAL_CODE_BACKUP_DIR', '/home/coder/vimal-code-backups'))
 REPORT = ROOT / 'deploy/operations/backup-status.json'
 BUDGET = backup_policy.load()
 MAX_ARCHIVE = BUDGET["max_archive_bytes"]
@@ -64,7 +64,7 @@ def now():
 
 
 def docker_command(args):
-    prefix = ['sudo', '-n', 'docker'] if os.environ.get('CONTROL_USAGE_DOCKER_SUDO') == '1' else ['docker']
+    prefix = ['sudo', '-n', 'docker'] if os.environ.get('VIMAL_CODE_DOCKER_SUDO') == '1' else ['docker']
     return prefix + args
 
 
@@ -132,7 +132,7 @@ def update_status(**changes):
 
 
 def source():
-    ids = output(['ps', '--filter', 'label=com.docker.compose.project=subscription-meter',
+    ids = output(['ps', '--filter', 'label=com.docker.compose.project=vimal-code',
                   '--filter', 'label=com.docker.compose.service=timescaledb', '--format', '{{.ID}}']).splitlines()
     if len(ids) != 1 or not re.fullmatch('[0-9a-f]{12,64}', ids[0]):
         raise RuntimeError('Exactly one project database must be running')
@@ -162,7 +162,7 @@ def read_line(process):
 
 @contextmanager
 def snapshot(container):
-    prefix = ['sudo', '-n', 'docker'] if os.environ.get('CONTROL_USAGE_DOCKER_SUDO') == '1' else ['docker']
+    prefix = ['sudo', '-n', 'docker'] if os.environ.get('VIMAL_CODE_DOCKER_SUDO') == '1' else ['docker']
     proc = subprocess.Popen(prefix + ['exec', '-i', container, 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1',
                                      '-U', 'meter', '-d', 'meter'], stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
@@ -215,7 +215,7 @@ def docker_storage_free():
     if not path.startswith('/') or '\n' in path:
         raise RuntimeError('Docker storage location is unavailable')
     command = ['df', '-Pk', path]
-    if os.environ.get('CONTROL_USAGE_DOCKER_SUDO') == '1':
+    if os.environ.get('VIMAL_CODE_DOCKER_SUDO') == '1':
         command = ['sudo', '-n'] + command
     result = subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=10)
     return int(result.stdout.strip().splitlines()[-1].split()[3]) * 1024
@@ -344,13 +344,13 @@ def restore(archive, meta):
     clear_scratch(scratch, meta['image'])
     if shutil.disk_usage(STORE).free < max(MIN_FREE, database_bytes * 2):
         raise RuntimeError('Insufficient restore space')
-    name = 'control-usage-restore-' + uuid.uuid4().hex
+    name = 'vimal-code-restore-' + uuid.uuid4().hex
     container = None
     try:
         # The restored cluster is written to the backup filesystem, not Docker's.
         container = output(['run', '-d', '--rm', '--name', name, '--network', 'none',
                             '--mount', 'type=bind,src=' + str(scratch.resolve()) + ',dst=/var/lib/postgresql',
-                            '--label', 'dev.control-usage.restore-drill=true', '--memory', str(BUDGET['restore_memory_mib'])+'m', '--cpus', str(BUDGET['restore_cpus']),
+                            '--label', 'dev.vimal-code.restore-drill=true', '--memory', str(BUDGET['restore_memory_mib'])+'m', '--cpus', str(BUDGET['restore_cpus']),
                             '-e', 'POSTGRES_HOST_AUTH_METHOD=trust', '-e', 'POSTGRES_USER=meter', '-e', 'POSTGRES_DB=meter',
                             '-e', 'TIMESCALEDB_TELEMETRY=off', '-e', 'NO_TS_TUNE=true',
                             '--mount', 'type=bind,src=' + str(archive.resolve()) + ',dst=/backup.dump,readonly',
@@ -378,7 +378,7 @@ def restore(archive, meta):
         else:
             # A timed-out docker run can still have created its uniquely named container.
             try:
-                owned = output(['inspect', '--format', '{{index .Config.Labels "dev.control-usage.restore-drill"}}', name])
+                owned = output(['inspect', '--format', '{{index .Config.Labels "dev.vimal-code.restore-drill"}}', name])
                 if owned == 'true':
                     docker(['rm', '-f', '-v', name], stdout=subprocess.DEVNULL)
             except subprocess.CalledProcessError:

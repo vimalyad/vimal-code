@@ -1,0 +1,13 @@
+[Unit]
+Description=Bounded vimal-code health review and known-failure recovery
+After=docker.service vimal-code-monitor.service
+
+[Service]
+Type=oneshot
+User=coder
+WorkingDirectory=/home/coder/vimal-code-deploy
+Environment=VIMAL_CODE_DOCKER_SUDO=1
+Environment=VIMAL_CODE_RUNTIME_ROOT=/home/coder/vimal-code-runtime
+ExecStart=/usr/bin/python3 /home/coder/vimal-code-deploy/scripts/hourly_recovery.py
+TimeoutStartSec=180
+UMask=0077

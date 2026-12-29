@@ -5,10 +5,10 @@ release_sha=${1:?Full SHA required}
 release_image=${2:?Image digest required}
 [[ "$release_sha" =~ ^[0-9a-f]{40}$ ]]
 [[ "$release_image" =~ ^ghcr\.io/vimalyad/vimal-code@sha256:[0-9a-f]{64}$ ]]
-cd /home/coder/control-usage-deploy
+cd /home/coder/vimal-code-deploy
 [[ -f deploy/state/bootstrap.json ]] || { echo 'Bootstrap is not configured.' >&2; exit 1; }
 exec 9>deploy/state/receive.lock
-flock 9
+flock -n 9 || { echo "Another release or server cutover holds the receive lock." >&2; exit 1; }
 [[ -z "$(git status --porcelain --untracked-files=no)" ]] || { echo 'Deployment checkout has local modifications; refusing overwrite.' >&2; exit 1; }
 # The workspace points git at another account's login; this checkout has its own read-only key (core.sshCommand).
 unset GIT_SSH_COMMAND GIT_ASKPASS
@@ -28,8 +28,8 @@ if [[ -n "$pull_token" ]]; then
   sudo -n docker --config "$login" pull --quiet "$release_image"
   sudo -n rm -rf "$login"
 fi
-export CONTROL_USAGE_RUNTIME_ROOT=/home/coder/subscription-meter
-export CONTROL_USAGE_DOCKER_SUDO=1
+export VIMAL_CODE_RUNTIME_ROOT=/home/coder/vimal-code-runtime
+export VIMAL_CODE_DOCKER_SUDO=1
 python3 scripts/blue_green.py --sha "$release_sha" --image "$release_image"
 # The shared browser relay follows the active release, restarting only when its code changed.
 python3 scripts/deploy_browser_relay.py --sha "$release_sha" --image "$release_image"

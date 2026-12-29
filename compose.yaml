@@ -1,4 +1,4 @@
-name: subscription-meter
+name: vimal-code
 services:
   postgres:
     image: postgres:18
@@ -85,8 +85,9 @@ services:
     restart: unless-stopped
     ports: ["127.0.0.1:8182:8182"]
     volumes:
-      - ./deploy/public-gateway.Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./src/main/resources/static:/srv:ro
+      # The live routes and published files. The server keeps them outside this checkout, so .env there sets RUNTIME_ROOT.
+      - ${RUNTIME_ROOT:-.}/deploy/public-gateway.Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${RUNTIME_ROOT:-.}/src/main/resources/static:/srv:ro
     tmpfs: [/config, /data]
     read_only: true
     user: "10001:10001"
@@ -98,8 +99,15 @@ services:
       app: {condition: service_started}
 volumes:
   postgres-data:
+  # The captured data. Docker cannot rename a volume, and production's were created under an earlier project name, so its
+  # .env says which to use. `external` means Compose only ever uses an existing volume: a wrong name stops it instead of
+  # starting an empty database.
   timescale-data:
+    name: ${DATABASE_VOLUME:-vimal-code_timescale-data}
+    external: true
   prometheus-data:
+    name: ${PROMETHEUS_VOLUME:-vimal-code_prometheus-data}
+    external: true
 secrets:
   admin-token: {file: ./secrets/admin-token}
   metrics-token: {file: ./secrets/metrics-token}

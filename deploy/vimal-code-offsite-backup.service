@@ -1,0 +1,15 @@
+[Unit]
+Description=Encrypted off-site copy of completed vimal-code database backups
+After=network-online.target vimal-code-backup.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=coder
+WorkingDirectory=/home/coder/vimal-code-deploy
+Environment=VIMAL_CODE_BACKUP_DIR=/home/coder/vimal-code-backups
+ExecStart=/usr/bin/python3 /home/coder/vimal-code-deploy/scripts/offsite_backup.py
+TimeoutStartSec=21600
+UMask=0077
+Nice=10
+IOSchedulingClass=idle

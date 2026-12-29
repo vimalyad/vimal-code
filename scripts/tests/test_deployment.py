@@ -177,7 +177,7 @@ class DeploymentTests(unittest.TestCase):
         def inspect(args,**kwargs):
             if "{{.State.Running}}" in args:return SimpleNamespace(stdout="true")
             if "{{.Image}}" in args:return SimpleNamespace(stdout=image)
-            if args[:3]==["docker","image","inspect"]:return SimpleNamespace(stdout="1")
+            if args[:3]==["docker","image","inspect"]:return SimpleNamespace(stdout=json.dumps({"dev.vimal-code.audit-contract":"1"}))
             raise AssertionError("Unexpected Docker operation")
         with patch.object(deploy,"compose",side_effect=[SimpleNamespace(stdout="broker"),SimpleNamespace(stdout="worker")]),patch.object(deploy,"run",side_effect=inspect):
             deploy.verify_shared_audit(manifest,env)

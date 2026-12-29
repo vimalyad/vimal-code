@@ -75,7 +75,7 @@ class OffsiteBackupTest(unittest.TestCase):
         self.sleep = sleep.start()
         self.addCleanup(sleep.stop)
         os.environ.pop('FAKE_RCLONE_CORRUPT', None)
-        os.environ.pop('CONTROL_USAGE_RCLONE', None)
+        os.environ.pop('VIMAL_CODE_RCLONE', None)
 
     def tearDown(self):
         for item in reversed(self.patches):
@@ -218,7 +218,7 @@ class OffsiteBackupTest(unittest.TestCase):
         self.archive('20261101T010000Z')
         self.archive('20261102T010000Z', verified=True)
         before = self.snapshot()
-        os.environ['CONTROL_USAGE_RCLONE'] = str(self.bin / 'missing-rclone')
+        os.environ['VIMAL_CODE_RCLONE'] = str(self.bin / 'missing-rclone')
         code, _ = self.run_main()
         self.assertEqual(1, code)
         self.sleep.assert_called_once_with(600)
@@ -271,14 +271,14 @@ class OffsiteBackupTest(unittest.TestCase):
         self.assertIn("REMOTE = 'archive:db-backups'", source)
 
     def test_units_run_after_the_nightly_backup_as_the_operator(self):
-        service = (ROOT / 'deploy/control-usage-offsite-backup.service').read_text()
-        timer = (ROOT / 'deploy/control-usage-offsite-backup.timer').read_text()
-        self.assertIn('ExecStart=/usr/bin/python3 /home/coder/control-usage-deploy/scripts/offsite_backup.py\n', service)
+        service = (ROOT / 'deploy/vimal-code-offsite-backup.service').read_text()
+        timer = (ROOT / 'deploy/vimal-code-offsite-backup.timer').read_text()
+        self.assertIn('ExecStart=/usr/bin/python3 /home/coder/vimal-code-deploy/scripts/offsite_backup.py\n', service)
         self.assertIn('User=coder', service)
-        self.assertIn('Environment=CONTROL_USAGE_BACKUP_DIR=/home/coder/control-usage-backups', service)
+        self.assertIn('Environment=VIMAL_CODE_BACKUP_DIR=/home/coder/vimal-code-backups', service)
         self.assertIn('Persistent=true', timer)
-        self.assertIn('Unit=control-usage-offsite-backup.service', timer)
-        backup_timer = (ROOT / 'deploy/control-usage-backup.timer').read_text()
+        self.assertIn('Unit=vimal-code-offsite-backup.service', timer)
+        backup_timer = (ROOT / 'deploy/vimal-code-backup.timer').read_text()
         self.assertIn('01:15:00', backup_timer)
         self.assertIn('OnCalendar=*-*-* 03:15:00 UTC', timer)
 

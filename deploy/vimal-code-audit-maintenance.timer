@@ -1,0 +1,11 @@
+[Unit]
+Description=Every-15-minute vimal-code committed Kafka history maintenance
+
+[Timer]
+OnCalendar=*:0/15
+RandomizedDelaySec=120
+Persistent=true
+Unit=vimal-code-audit-maintenance.service
+
+[Install]
+WantedBy=timers.target

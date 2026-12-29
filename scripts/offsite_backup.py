@@ -63,7 +63,7 @@ def rclone(args, deadline, data=None, capture=False):
     if remaining <= 0:
         raise TimeoutError('Off-site run time budget exhausted')
     # rclone's own diagnostics (names of backup files, transfer errors) go to the journal.
-    binary = os.environ.get('CONTROL_USAGE_RCLONE', 'rclone')
+    binary = os.environ.get('VIMAL_CODE_RCLONE', 'rclone')
     result = subprocess.run([binary, *RCLONE_PACING_FLAGS, *args], input=data,
                             stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
                             timeout=remaining, check=True)
