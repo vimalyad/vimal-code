@@ -1,0 +1,15 @@
+[Unit]
+Description=Weekly physical database copy for continuous backup
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=coder
+WorkingDirectory=/home/coder/vimal-code-deploy
+Environment=VIMAL_CODE_DOCKER_SUDO=1
+Environment=VIMAL_CODE_WAL_DIR=/home/coder/vimal-code-wal
+ExecStart=/usr/bin/python3 /home/coder/vimal-code-deploy/scripts/continuous_backup.py base
+TimeoutStartSec=28800
+UMask=0077
+Nice=10

@@ -28,7 +28,12 @@ ROOT_DISK_FLOOR = 10 * 1024**3
 BACKLOG_WINDOW = '15m'
 BACKLOG_DRAINED = 1024
 BACKLOG_HIGH = 50_000
-WORKER_UP = ' and on(instance,job) (up{job="control-usage-audit-worker"} == 1))'
+def worker_metric(name, window=''):
+    """Workers built before the project was renamed report the same figures under the earlier prefix."""
+    read = (lambda metric: 'min_over_time(' + metric + '[' + window + '])') if window else (lambda metric: metric)
+    return '(' + read('vimal_code_audit_worker_' + name) + ' or ' + read('control_usage_audit_worker_' + name) + ')'
+
+WORKER_UP = ' and on(instance,job) (up{job="vimal-code-audit-worker"} == 1))'
 # The nightly off-site archive (scripts/archive_old_days.py) must succeed at least every 48 hours, and no day may
 # stay exported without a verified copy (a failed verification leaves it so until a later export verifies).
 ARCHIVE_MAX_HOURS = 48
@@ -141,8 +146,8 @@ LOGIN_MIN_HOURS = 24
 def logins_check(now, folders=None):
     """Hours until the first published Codex access token expires. Reads only the expiry claim."""
     if folders is None:
-        runtime = Path(os.environ.get('CONTROL_USAGE_RUNTIME_ROOT', ROOT))
-        folders = [ROOT.parent/'control-usage-openai/gateway-token', *sorted((runtime/'secrets/extra-credentials').glob('codex-*'))]
+        runtime = Path(os.environ.get('VIMAL_CODE_RUNTIME_ROOT', ROOT))
+        folders = [ROOT.parent/'vimal-code-openai/gateway-token', *sorted((runtime/'secrets/extra-credentials').glob('codex-*'))]
     hours = []
     for folder in folders:
         payload = (folder/'access-token').read_text().split('.')[1]
@@ -151,8 +156,8 @@ def logins_check(now, folders=None):
 
 def backlog_check(now):
     """Failed when the worker is falling behind: its backlog never drained in the window, or it is already high."""
-    lowest = query('max(min_over_time(control_usage_audit_worker_records_lag[' + BACKLOG_WINDOW + '])' + WORKER_UP, now)
-    current = query('max(control_usage_audit_worker_records_lag' + WORKER_UP, now)
+    lowest = query('max(' + worker_metric('records_lag', BACKLOG_WINDOW) + WORKER_UP, now)
+    current = query('max(' + worker_metric('records_lag') + WORKER_UP, now)
     healthy = 0 <= lowest <= BACKLOG_DRAINED and 0 <= current <= BACKLOG_HIGH
     return ('ok' if healthy else 'failed', round(max(lowest, current)), 'records')
 
@@ -185,11 +190,11 @@ def collect(now):
             except Exception: pass
         return ('ok' if healthy else 'failed', int(healthy), '')
     check('gateway', gateway)
-    selector = '{job="subscription-meter",instance="app-' + active + ':8180"}' if active else '{job="subscription-meter"}'
-    if manifest and manifest.get('phase') in ('preparing', 'switching', 'draining'): selector = '{job="subscription-meter"}'
+    selector = '{job="vimal-code",instance="app-' + active + ':8180"}' if active else '{job="vimal-code"}'
+    if manifest and manifest.get('phase') in ('preparing', 'switching', 'draining'): selector = '{job="vimal-code"}'
     metric('prometheus', 'max(up' + selector + ')', lambda v: v == 1)
-    metric('worker_ready', 'min(control_usage_audit_worker_ready and on(instance,job) (up{job="control-usage-audit-worker"} == 1))', lambda v: v == 1)
-    metric('worker_lag', 'max(control_usage_audit_worker_records_lag and on(instance,job) (up{job="control-usage-audit-worker"} == 1))', lambda v: 0 <= v <= 1024, 'records')
+    metric('worker_ready', 'min(' + worker_metric('ready') + WORKER_UP, lambda v: v == 1)
+    metric('worker_lag', 'max(' + worker_metric('records_lag') + WORKER_UP, lambda v: 0 <= v <= 1024, 'records')
     check('worker_backlog', lambda: backlog_check(now))
     metric('audit_guard', 'max(meter_audit_guard_ready' + selector + ' and on(instance,job) (up' + selector + ' == 1))', lambda v: v == 1)
     if result.get('prometheus', ('unknown',))[0] == 'ok':
@@ -248,7 +253,7 @@ LABELS = {'gateway': 'The gateway is not ready', 'prometheus': 'Metrics collecti
 
 def notify(transitions, path=None):
     """Post alerts to the operator's chat webhook, when one is configured. Fixed wording only."""
-    path = path or Path(os.environ.get('CONTROL_USAGE_ALERT_WEBHOOK_FILE', '/home/coder/recovery/alert-webhook'))
+    path = path or Path(os.environ.get('VIMAL_CODE_ALERT_WEBHOOK_FILE', '/home/coder/recovery/alert-webhook'))
     if not transitions or not path.is_file(): return False
     url = path.read_text().strip()
     if not url.startswith('https://'): raise ValueError('webhook must use https')

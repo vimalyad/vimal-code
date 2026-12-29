@@ -22,8 +22,8 @@ from offsite_backup import RCLONE_PACING_FLAGS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / 'deploy/state'
-STATUS = Path(os.environ.get('CONTROL_USAGE_ARCHIVE_STATUS', str(ROOT / 'deploy/operations/archive-status.json')))
-WORK = Path(os.environ.get('CONTROL_USAGE_ARCHIVE_WORK', '/home/coder/control-usage-archive-work'))
+STATUS = Path(os.environ.get('VIMAL_CODE_ARCHIVE_STATUS', str(ROOT / 'deploy/operations/archive-status.json')))
+WORK = Path(os.environ.get('VIMAL_CODE_ARCHIVE_WORK', '/home/coder/vimal-code-archive-work'))
 # Always the crypt remote; never the plain gdrive: remote underneath it.
 REMOTE = 'archive:days'
 EXPORTER = 'archive_old_days/1'

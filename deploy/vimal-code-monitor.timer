@@ -1,11 +1,11 @@
 [Unit]
-Description=Check control-usage health every minute
+Description=Check vimal-code health every minute
 
 [Timer]
 OnBootSec=60
 OnUnitActiveSec=60
 AccuracySec=5
-Unit=control-usage-monitor.service
+Unit=vimal-code-monitor.service
 
 [Install]
 WantedBy=timers.target

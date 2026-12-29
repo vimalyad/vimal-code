@@ -15,7 +15,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT / "deploy/state"
-RUNTIME_ROOT = Path(os.environ.get("CONTROL_USAGE_RUNTIME_ROOT", str(ROOT)))
+RUNTIME_ROOT = Path(os.environ.get("VIMAL_CODE_RUNTIME_ROOT", str(ROOT)))
 CADDY = RUNTIME_ROOT / "deploy/public-gateway.Caddyfile"
 PORT = {"blue": 8183, "green": 8184}
 
@@ -27,6 +27,11 @@ def is_local_image_id(image):
 def is_immutable_image(image):
     return is_local_image_id(image) or (isinstance(image,str) and re.fullmatch(
         r"ghcr\.io/(?:vimalyad/vimal-code|vimalkryadav/control-usage)@sha256:[0-9a-f]{64}",image) is not None)
+
+
+def audit_contract(labels):
+    """Images built before the project was renamed carry the earlier label; they stay valid for rollback."""
+    return labels.get("dev.vimal-code.audit-contract") or labels.get("dev.control-usage.audit-contract")
 
 
 def prepare_image(image,sha,require_audit_contract=False):
@@ -44,13 +49,13 @@ def prepare_image(image,sha,require_audit_contract=False):
     labels=inspected.get("Config",{}).get("Labels",{}) or {}
     if labels.get("org.opencontainers.image.revision")!=sha:
         raise RuntimeError("Image revision label does not match requested release")
-    if (local or require_audit_contract) and labels.get("dev.control-usage.audit-contract")!="1":
+    if (local or require_audit_contract) and audit_contract(labels)!="1":
         raise RuntimeError("Image does not declare supported audit contract1")
     return inspected
 
 
 def run(args, **kwargs):
-    if args and args[0]=="docker" and os.environ.get("CONTROL_USAGE_DOCKER_SUDO")=="1":
+    if args and args[0]=="docker" and os.environ.get("VIMAL_CODE_DOCKER_SUDO")=="1":
         names="BLUE_IMAGE,BLUE_RELEASE,GREEN_IMAGE,GREEN_RELEASE,AUDIT_WORKER_IMAGE,BROKER_IMAGE,BROWSER_RELAY_IMAGE,RECONCILE_IMAGE,METER_AUDIT_TRANSPORT,METER_AUDIT_KAFKA_BOOTSTRAP_SERVERS,METER_AUDIT_KAFKA_TOPIC,METER_AUDIT_KAFKA_GROUP,METER_AUDIT_KAFKA_PARTITIONS"
         args=["sudo","-n","--preserve-env="+names,*args]
     return subprocess.run(args, cwd=ROOT, check=True, text=True, **kwargs)
@@ -382,7 +387,7 @@ def verify_shared_audit(manifest,env):
             image=run(["docker","inspect","--format",field,container],capture_output=True).stdout.strip()
             if image!=audit["workerImage"]:
                 raise RuntimeError("Running audit worker differs from the pinned deployment cohort")
-            contract=run(["docker","image","inspect","--format",'{{index .Config.Labels "dev.control-usage.audit-contract"}}',image],capture_output=True).stdout.strip()
+            contract=audit_contract(json.loads(run(["docker","image","inspect","--format","{{json .Config.Labels}}",image],capture_output=True).stdout) or {})
             if contract!="1":raise RuntimeError("Worker does not declare supported audit contract1")
 
 

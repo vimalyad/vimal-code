@@ -36,7 +36,7 @@ def main():
             if active not in ('blue','green'):raise ValueError('Unknown slot')
             pressure=False
             if checks['audit_guard'][0]=='failed':
-                pressure=monitor.query('max(meter_audit_guard_reason{reason="LOG_BUDGET",job="subscription-meter",instance="app-'+active+':8180"} and on(instance,job) (up{job="subscription-meter"} == 1))',time.time())==1
+                pressure=monitor.query('max(meter_audit_guard_reason{reason="LOG_BUDGET",job="vimal-code",instance="app-'+active+':8180"} and on(instance,job) (up{job="vimal-code"} == 1))',time.time())==1
             action=decision(checks,pressure)
             if action=='prune_committed':
                 # The helper rechecks live guard state under the deployment lock.

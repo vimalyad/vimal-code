@@ -86,6 +86,7 @@ jobs:
           tags: ghcr.io/vimalyad/vimal-code:${{ github.sha }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
+            dev.vimal-code.audit-contract=1
             dev.control-usage.audit-contract=1
       - id: image
         env:

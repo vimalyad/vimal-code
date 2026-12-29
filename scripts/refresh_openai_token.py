@@ -22,8 +22,8 @@ import time
 import urllib.error
 import urllib.request
 
-CODEX_HOME = Path(os.environ.get('CONTROL_USAGE_CODEX_HOME', '/home/coder/control-usage-openai/codex-home'))
-GATEWAY_DIR = Path(os.environ.get('CONTROL_USAGE_OPENAI_TOKEN_DIR', '/home/coder/control-usage-openai/gateway-token'))
+CODEX_HOME = Path(os.environ.get('VIMAL_CODE_CODEX_HOME', '/home/coder/vimal-code-openai/codex-home'))
+GATEWAY_DIR = Path(os.environ.get('VIMAL_CODE_OPENAI_TOKEN_DIR', '/home/coder/vimal-code-openai/gateway-token'))
 TOKEN_URL = 'https://auth.openai.com/oauth/token'
 REFRESH_BEFORE_SECONDS = 48 * 3600
 TOKEN_SHAPE = re.compile(r'[A-Za-z0-9._~+/-]+=*')

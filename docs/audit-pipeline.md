@@ -72,7 +72,7 @@ The integration fixture binds only localhost ports 29092 and 25432. It creates a
 
 ## Scheduled committed-history maintenance
 
-`deploy/control-usage-audit-maintenance.timer` invokes `scripts/maintain_audit.py`
+`deploy/vimal-code-audit-maintenance.timer` invokes `scripts/maintain_audit.py`
 every 15 minutes (`OnCalendar=*:0/15`, up to two minutes of jitter, catching up a
 missed run after downtime) on the Coder host. The script requires a stable Kafka
 deployment and the pinned running worker, serializes its own invocations, and runs
@@ -98,11 +98,11 @@ history. The systemd units are copies under `/etc/systemd/system`, not updated b
 a release. After the release checkout contains a changed unit, reinstall it:
 
 ```sh
-cd /home/coder/control-usage-deploy
-sudo install -m 0644 deploy/control-usage-audit-maintenance.service deploy/control-usage-audit-maintenance.timer /etc/systemd/system/
+cd /home/coder/vimal-code-deploy
+sudo install -m 0644 deploy/vimal-code-audit-maintenance.service deploy/vimal-code-audit-maintenance.timer /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl restart control-usage-audit-maintenance.timer
-systemctl list-timers control-usage-audit-maintenance.timer
+sudo systemctl restart vimal-code-audit-maintenance.timer
+systemctl list-timers vimal-code-audit-maintenance.timer
 ```
 
 ## Capacity rejection and incident recovery

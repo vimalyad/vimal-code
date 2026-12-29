@@ -4,7 +4,7 @@ Description=Check every minute whether the tunnel address changed
 [Timer]
 OnCalendar=minutely
 AccuracySec=5
-Unit=control-usage-permanent-address.service
+Unit=vimal-code-permanent-address.service
 
 [Install]
 WantedBy=timers.target

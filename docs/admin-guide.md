@@ -361,7 +361,7 @@ The dump job keeps the newest four completed backups, the latest restore-tested 
 On this workspace the system disk is rebuilt after a stop. If the persistent home and Docker data survived, run the recovery script from the workspace terminal.
 
 ```sh
-bash /home/coder/control-usage-deploy/deploy/recover_workspace.sh
+bash /home/coder/vimal-code-deploy/deploy/recover_workspace.sh
 ```
 
 The script reinstalls services and timers, starts the stack and prints the gateway status and public address. Check for HTTP 200, failed services and fresh health reports. If Docker data is missing, follow the restore procedures in `docs/operations.md` instead.

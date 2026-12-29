@@ -113,7 +113,7 @@ model requests; the explicitly invoked `live_smoke.py` performs a bounded real t
 
 ## Coder deployment
 
-Directory: `/home/coder/subscription-meter` in `bugpolice-control`.
+Directory: `/home/coder/vimal-code-runtime` in `bugpolice-control`.
 The Compose project, containers, network, and volumes are independent of BugPolice.
 
 ```sh
@@ -135,7 +135,7 @@ an admin account exists. Account sessions use HttpOnly cookies, not localStorage
 Manage the deployment on the workspace:
 
 ```sh
-cd /home/coder/subscription-meter
+cd /home/coder/vimal-code-runtime
 sudo docker compose ps
 sudo docker compose logs --tail=100 app
 python3 scripts/blue_green.py --help
@@ -283,13 +283,13 @@ On `bugpolice-control`, start the dedicated public proxy and tunnel service:
 
 ```sh
 sudo docker compose --profile public up -d --no-deps public-edge
-sudo install -m 0644 deploy/subscription-meter-tunnel.service /etc/systemd/system/
+sudo install -m 0644 deploy/vimal-code-tunnel.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now subscription-meter-tunnel.service
+sudo systemctl enable --now vimal-code-tunnel.service
 ```
 
 The service is specific to this workspace (`coder` user and
-`/home/coder/subscription-meter`). It runs the already installed
+`/home/coder/vimal-code-runtime`). It runs the already installed
 `/usr/local/bin/cloudflared`, restarts on failure, and leaves other tunnel services
 alone. `public-edge` is a separate container with a loopback-only published port.
 The Caddy image has a file capability, so its bounding set retains only
@@ -299,7 +299,7 @@ user with a read-only root filesystem.
 Get the latest hostname or check the connector:
 
 ```sh
-sudo journalctl -u subscription-meter-tunnel.service -n 150 --no-pager -o cat
+sudo journalctl -u vimal-code-tunnel.service -n 150 --no-pager -o cat
 curl --fail http://127.0.0.1:20249/ready
 ```
 
@@ -464,7 +464,7 @@ The operations check `body_integrity` alerts on any mismatch or error.
 
 Clearing inline bodies frees space inside each daily chunk; new rows reuse it
 in today's chunk. Older chunks return it to disk only when rewritten:
-`CONTROL_USAGE_DOCKER_SUDO=1 python3 scripts/reclaim_capture_space.py` lists
+`VIMAL_CODE_DOCKER_SUDO=1 python3 scripts/reclaim_capture_space.py` lists
 finished chunks, and `--apply` rewrites them one at a time with `VACUUM FULL`,
 checking that the row count is unchanged (it stops otherwise). A chunk with any
 body still awaiting conversion is skipped. Run it after a verified backup.

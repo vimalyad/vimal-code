@@ -120,7 +120,7 @@ class PermanentAddressTests(unittest.TestCase):
         self.assertEqual({p.name: p.stat().st_mode & 0o777 for p in self.folder.iterdir()}, {'token': 0o600, 'settings.json': 0o600})
         self.assertEqual(self.folder.stat().st_mode & 0o777, 0o700)
         self.assertTrue(all(call.args[0][:2] == ['sudo', '-n'] for call in run.call_args_list))
-        self.assertNotIn('subscription-meter-tunnel', str(run.call_args_list)); self.assertNotIn(TOKEN, str(run.call_args_list))
+        self.assertNotIn('vimal-code-tunnel', str(run.call_args_list)); self.assertNotIn(TOKEN, str(run.call_args_list))
 
     def test_setup_changes_nothing_with_a_wrong_token_or_several_accounts(self):
         for token, accounts, message in (('short', [ACCOUNT], 'does not look like'), ('y' * 40, [ACCOUNT], 'HTTP 403'), (TOKEN, [ACCOUNT, 'b' * 32], '--account')):
@@ -129,11 +129,11 @@ class PermanentAddressTests(unittest.TestCase):
             run.assert_not_called(); self.assertFalse(self.folder.exists())
 
     def test_units_and_recovery(self):
-        service = (ROOT / 'deploy/control-usage-permanent-address.service').read_text()
+        service = (ROOT / 'deploy/vimal-code-permanent-address.service').read_text()
         self.assertIn('\nUser=coder\n', service)
         self.assertIn('\nConditionPathExists=/home/coder/recovery/permanent-address/settings.json\n', service)
-        self.assertIn('\nOnCalendar=minutely\n', (ROOT / 'deploy/control-usage-permanent-address.timer').read_text())
-        tunnel = (ROOT / 'deploy/subscription-meter-tunnel.service').read_text()
+        self.assertIn('\nOnCalendar=minutely\n', (ROOT / 'deploy/vimal-code-permanent-address.timer').read_text())
+        tunnel = (ROOT / 'deploy/vimal-code-tunnel.service').read_text()
         metrics = re.search(r"QUICK_TUNNEL = 'http://([\d.:]+)/quicktunnel'", (ROOT / 'scripts/permanent_address.py').read_text())[1]
         self.assertIn('--metrics ' + metrics + ' ', tunnel)
         recovery = (ROOT / 'deploy/recover_workspace.sh').read_text()

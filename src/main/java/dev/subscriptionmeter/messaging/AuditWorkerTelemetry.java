@@ -21,11 +21,11 @@ public final class AuditWorkerTelemetry implements AutoCloseable {
             exchange.sendResponseHeaders(ready?200:503,body.length);try(var out=exchange.getResponseBody()){out.write(body);}
         });
         server.createContext("/metrics",exchange->{
-            String body="control_usage_audit_worker_projected_records_total "+projected.get()+"\n"
-                    +"control_usage_audit_worker_projected_bytes_total "+projectedBytes.get()+"\n"
-                    +"control_usage_audit_worker_last_poll_timestamp_seconds "+lastPoll.get()+"\n"
-                    +"control_usage_audit_worker_records_lag "+lag.get()+"\n"
-                    +"control_usage_audit_worker_ready "+(ready()?1:0)+"\n";
+            String body="vimal_code_audit_worker_projected_records_total "+projected.get()+"\n"
+                    +"vimal_code_audit_worker_projected_bytes_total "+projectedBytes.get()+"\n"
+                    +"vimal_code_audit_worker_last_poll_timestamp_seconds "+lastPoll.get()+"\n"
+                    +"vimal_code_audit_worker_records_lag "+lag.get()+"\n"
+                    +"vimal_code_audit_worker_ready "+(ready()?1:0)+"\n";
             byte[] bytes=body.getBytes(StandardCharsets.UTF_8);exchange.getResponseHeaders().set("Content-Type","text/plain; version=0.0.4");
             exchange.sendResponseHeaders(200,bytes.length);try(var out=exchange.getResponseBody()){out.write(bytes);}
         });server.start();

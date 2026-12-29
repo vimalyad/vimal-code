@@ -1,0 +1,16 @@
+[Unit]
+Description=Collect local vimal-code operational health
+After=docker.service
+
+[Service]
+Type=oneshot
+User=coder
+WorkingDirectory=/home/coder/vimal-code-deploy
+Environment=VIMAL_CODE_RUNTIME_ROOT=/home/coder/vimal-code-runtime
+ExecStart=/usr/bin/python3 /home/coder/vimal-code-deploy/scripts/monitor_operations.py
+TimeoutStartSec=50
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/home/coder/vimal-code-deploy/deploy/operations

@@ -4,7 +4,7 @@ Description=Weekly physical database copy for continuous backup
 [Timer]
 OnCalendar=Sat *-*-* 20:30:00 UTC
 Persistent=true
-Unit=control-usage-wal-base.service
+Unit=vimal-code-wal-base.service
 
 [Install]
 WantedBy=timers.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check vimal-code backup headroom every minute
+
+[Timer]
+OnBootSec=90
+OnUnitActiveSec=60
+AccuracySec=5
+Unit=vimal-code-backup-capacity.service
+
+[Install]
+WantedBy=timers.target
