@@ -100,4 +100,38 @@ class CoordinationTest {
         assertThat(state.active()).isEqualTo(1); permit.close(); permit.close(); assertThat(state.active()).isZero();
         state.resume(); state.enter().close(); assertThat(state.active()).isZero();
     }
+
+    @Test void rotatingOwnerCannotAdoptAnOldPermitOrLedgerRow() {
+        var f=fixture();
+        var lease=new InstanceLease(f.jdbc,"green");
+        var limiter=new PostgresRequestLimiter(f.jdbc,f.tx,lease,300);
+        var ledger=new JdbcRequestLedger(f.jdbc,lease);
+        var member=new Member("a","a","",true,60,1);
+        f.jdbc.update("INSERT INTO members(id,name,key_hash,key_prefix,rpm,concurrency_limit) VALUES('a','a','hash','prefix',60,1)");
+        String old=lease.id();
+        var result=new dev.vimalcode.domain.RequestResult("complete",200,1,"",dev.vimalcode.domain.Usage.empty());
+        try(var pinned=lease.pin();var permit=limiter.acquire(member)) {
+            ledger.begin("old","a","/v1/messages","m");
+            f.jdbc.update("UPDATE gateway_instances SET lease_until=0 WHERE id=?",old);
+            lease.heartbeat();
+            assertThatThrownBy(lease::requireHealthy).hasMessageContaining("503");
+            lease.heartbeat();
+            assertThat(lease.id()).isNotEqualTo(old);
+            assertThat(lease.healthy()).isTrue();
+            lease.recoverAbandoned();
+            assertThatThrownBy(lease::requireHealthy).hasMessageContaining("503");
+            assertThatThrownBy(()->ledger.begin("late","a","/v1/messages","m")).hasMessageContaining("503");
+            assertThatThrownBy(()->ledger.finish("old",result)).hasMessageContaining("503");
+        }
+        assertThat(f.jdbc.queryForObject("SELECT closed FROM gateway_admissions WHERE owner_instance=?",Boolean.class,old)).isTrue();
+        assertThat(f.jdbc.queryForObject("SELECT lease_until FROM gateway_instances WHERE id=?",Long.class,old)).isZero();
+        try(var permit=limiter.acquire(member)) {
+            ledger.begin("new",member,"/v1/messages","m",java.time.Instant.now());
+            ledger.finish("new",result);
+            assertThatThrownBy(()->ledger.finish("old",result)).hasMessageContaining("503");
+            ledger.projectResult("old",result,old);
+            assertThat(f.jdbc.queryForObject("SELECT state FROM requests WHERE id='old'",String.class)).isEqualTo("interrupted");
+            assertThat(f.jdbc.queryForObject("SELECT owner_instance FROM requests WHERE id='new'",String.class)).isEqualTo(lease.id());
+        }
+    }
 }

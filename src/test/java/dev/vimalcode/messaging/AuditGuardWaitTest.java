@@ -1,6 +1,7 @@
 package dev.vimalcode.messaging;
 
-import dev.vimalcode.audit.AuditUnavailableException;
+import dev.vimalcode.audit.*;
+import org.springframework.mock.web.*;
 import dev.vimalcode.messaging.KafkaAuditSafetyGuard.Reason;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -37,7 +38,7 @@ class AuditGuardWaitTest {
     }
     @Test void measuredProblemsRefuseAtOnce(){
         for(var reason:Reason.values()){
-            if(reason==Reason.READY||reason==Reason.DEPENDENCY_UNAVAILABLE)continue;
+            if(reason==Reason.READY||reason==Reason.DEPENDENCY_UNAVAILABLE||reason==Reason.LEADER_UNAVAILABLE)continue;
             try(var guard=guard()){
                 guard.passed(Duration.ZERO);guard.failed(reason);
                 assertThat(millis(()->assertThat(guard.awaitReserve(1,WAIT)).as(reason.name()).isFalse())).isLessThan(500);
@@ -95,6 +96,42 @@ class AuditGuardWaitTest {
             assertThatThrownBy(()->publisher.publish(List.of(operation))).isInstanceOf(AuditUnavailableException.class)
                     .cause().hasMessageContaining("BACKLOG_LIMIT");
             assertThat(producer.history()).hasSize(1);
+        }
+    }
+
+    private int request(KafkaAuditPublisher publisher)throws Exception {
+        var filter=new GatewayAccessFilter(new KafkaAuditStore(publisher,null),new CredentialRedactor(),new SimpleMeterRegistry());
+        var request=new MockHttpServletRequest("POST","/v1/messages");
+        request.setServletPath("/v1/messages");
+        var response=new MockHttpServletResponse();
+        filter.doFilter(request,response,(req,res)->response.setStatus(204));
+        return response.getStatus();
+    }
+
+    @Test void thirtySecondStallRecoversButLongerOutageFailsClosed()throws Exception {
+        try(var stalled=guard();var unavailable=guard();
+            var first=new MockProducer<>(true,null,new StringSerializer(),new ByteArraySerializer());
+            var second=new MockProducer<>(true,null,new StringSerializer(),new ByteArraySerializer());
+            var recovering=new KafkaAuditPublisher(first,"audit",new SimpleMeterRegistry(),1,stalled);
+            var down=new KafkaAuditPublisher(second,"audit",new SimpleMeterRegistry(),1,unavailable);
+            var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+            stalled.failed(Reason.LEADER_UNAVAILABLE);
+            unavailable.failed(Reason.DEPENDENCY_UNAVAILABLE);
+            long start=System.nanoTime();
+            var refusal=pool.submit(()->request(down));
+            var admitted=pool.submit(()->request(recovering));
+            var write=pool.submit(()->recovering.publish(List.of(new AuditOperation(
+                    "r:RESULT","r","RESULT","2026-12-29T00:00:00Z",Map.of("state","complete")))));
+            Thread.sleep(30000);
+            assertThat(admitted.isDone()).isFalse();
+            assertThat(write.isDone()).isFalse();
+            stalled.passed(Duration.ZERO);
+            assertThat(admitted.get(5,TimeUnit.SECONDS)).isEqualTo(204);
+            write.get(5,TimeUnit.SECONDS);
+            assertThat(first.history()).hasSize(2);
+            assertThat(refusal.get(20,TimeUnit.SECONDS)).isEqualTo(503);
+            assertThat(Duration.ofNanos(System.nanoTime()-start).toSeconds()).isBetween(44L,51L);
+            assertThat(second.history()).isEmpty();
         }
     }
 }

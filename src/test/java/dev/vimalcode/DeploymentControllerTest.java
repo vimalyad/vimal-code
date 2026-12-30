@@ -29,6 +29,11 @@ class DeploymentControllerTest {
             mvc.perform(get("/internal/deployment").header("Authorization","Bearer "+value)).andExpect(jsonPath("$.ready").value(false)).andExpect(jsonPath("$.auditReady").value(false));
             when(audit.ready()).thenReturn(true); state.persistenceFailed();
             mvc.perform(get("/internal/deployment").header("Authorization","Bearer "+value)).andExpect(jsonPath("$.ready").value(false)).andExpect(jsonPath("$.unsettled").value(1));
+            f.jdbc().update("UPDATE gateway_instances SET lease_until=0 WHERE id=?",owner.id());
+            owner.heartbeat();
+            mvc.perform(get("/internal/deployment").header("Authorization","Bearer "+value))
+                    .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.leaseHealthy").value(false))
+                    .andExpect(jsonPath("$.ready").value(false));
         } finally { Files.deleteIfExists(secret); }
     }
     @Test void missingDeploymentSecretDisablesEndpoint() throws Exception {

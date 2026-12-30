@@ -52,7 +52,7 @@ public class GatewayService {
                         Map<String, String> headers, byte[] body, ResponseSink sink) {
         long totalStarted=System.nanoTime();
         var delivery=new ResponseDelivery(sink,metrics,totalStarted);
-        try (var tracked = deployment.enter(); var permit = acquire(member)) {
+        try (var tracked = deployment.enter(); var generation = lease==null?null:lease.pin(); var permit = acquire(member)) {
             requireLease();
             audits.requireReady();
             String id = context.id(), method=context.method(), path=context.path(), query=context.query();
@@ -96,7 +96,8 @@ public class GatewayService {
                 outgoing.put("cache-control", "no-store"); outgoing.put("x-accel-buffering", "no");
                 delivery.start(status, outgoing);
                 state = status >= 400 ? "upstream_error" : "partial";
-                capture.forwardResponse(reply.body(), observer, this::requireLease, delivery::write,
+                capture.forwardResponse(reply.body(), observer, this::requireLease,
+                        (bytes,length) -> { requireLease(); delivery.write(bytes,length); },
                         started -> metrics.phase(GatewayMetrics.Phase.FORWARDING, started));
                 if (status < 400) state = observer.error() ? "stream_error" :
                         !protocol.inference(path) || observer.complete() ? "complete" : "partial";

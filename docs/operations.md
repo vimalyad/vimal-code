@@ -351,7 +351,7 @@ Do not run `docker compose up` without `--no-deps` after editing those settings 
 
 ## Audit admission pauses
 
-The gateway refuses writes when its last broker check is over two seconds old. After a pause it waits for a fresh check: up to two seconds for a new request and five for a record already in progress, counted once per outage. It never uses the old check. A measured problem (disk, backlog, retention, stalled worker) refuses at once. The log shows `Audit admission waiting` with the reason, then `Audit admission resumed`. `Final audit write failed` now includes the cause.
+The gateway refuses writes when its last broker check is over two seconds old. Admission and writes share a 45-second wait per outage for a fresh probe, including temporary leader loss. A wrong partition count fails immediately. The 15-second publishing deadline starts after the probe wait. Writers holding memory slots wait at most two seconds for capacity. It never uses the old check. A measured problem (disk, backlog, retention, stalled worker) refuses at once. The log shows `Audit admission waiting` with the reason, then `Audit admission resumed`. `Final audit write failed` now includes the cause.
 
 ## Renaming the running server
 

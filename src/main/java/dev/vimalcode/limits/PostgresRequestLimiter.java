@@ -25,12 +25,12 @@ public class PostgresRequestLimiter implements RequestLimiter {
         tx=new TransactionTemplate(manager); tx.setTimeout(3); this.owner=owner; lifetime=(timeout+60L)*1000;
     }
     public Permit acquire(Member member) {
-        owner.requireHealthy();
+        String ownerId=owner.requireOwner();
         String id=UUID.randomUUID().toString();
         tx.executeWithoutResult(status -> {
             jdbc.queryForObject("SELECT name FROM coordination_locks WHERE name='admission' FOR UPDATE",String.class);
             long now=owner.databaseNow();
-            Long until=jdbc.queryForObject("SELECT lease_until FROM gateway_instances WHERE id=?",Long.class,owner.id());
+            Long until=jdbc.queryForObject("SELECT lease_until FROM gateway_instances WHERE id=?",Long.class,ownerId);
             if(until==null || until<=now) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Instance lease unavailable");
             jdbc.update("DELETE FROM gateway_admissions WHERE admitted_at<? AND (closed=TRUE OR owner_instance IN (SELECT id FROM gateway_instances WHERE lease_until<?))",now-60000,now);
             if (member.rpm()!=null || member.concurrency()!=null) {
@@ -46,9 +46,10 @@ public class PostgresRequestLimiter implements RequestLimiter {
                     throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Key request limit reached");
             }
             jdbc.update("INSERT INTO gateway_admissions(id,member_id,gateway_key_id,owner_instance,admitted_at,expires_at) VALUES(?,?,?,?,?,?)",
-                    id,member.id(),member.gatewayKeyId(),owner.id(),now,now+lifetime);
+                    id,member.id(),member.gatewayKeyId(),ownerId,now,now+lifetime);
+            if(!ownerId.equals(owner.requireOwner())) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Instance lease changed");
         });
         AtomicBoolean closed=new AtomicBoolean();
-        return () -> { if(closed.compareAndSet(false,true)) jdbc.update("UPDATE gateway_admissions SET closed=TRUE WHERE id=? AND owner_instance=?",id,owner.id()); };
+        return () -> { if(closed.compareAndSet(false,true)) jdbc.update("UPDATE gateway_admissions SET closed=TRUE WHERE id=? AND owner_instance=?",id,ownerId); };
     }
 }
