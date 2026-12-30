@@ -5,7 +5,7 @@ This package is a deployment foundation, not evidence that production has been s
 ## Release invariants
 
 - Only `app-blue` and `app-green` are replaced by normal releases. PostgreSQL, Kafka, audit writer, Prometheus, Caddy and cloudflared have independent lifecycles.
-- The two colors use the same database, secrets and sessions. Admission and auth throttles serialize through separate PostgreSQL lock rows. A boot-unique instance lease expires after 30 seconds; renewal occurs every 5 seconds, with a conservative local 25-second deadline. Expired processes cannot resurrect their identities. Legacy NULL-owner requests are never automatically recovered.
+- The two colors use the same database, secrets and sessions. Admission and auth throttles serialize through separate PostgreSQL lock rows. An instance lease expires after 30 seconds; renewal occurs every 5 seconds, with a conservative local 25-second deadline. On expiry the gateway fences outstanding requests and registers a fresh ID on a later heartbeat once PostgreSQL responds. Draining and shutdown prevent registration. The lease gauge `meter_lease_healthy`, Actuator readiness and private deployment status reflect lease loss. Unsettled writes still require reconciliation even after lease recovery. Legacy NULL-owner requests are never automatically recovered.
 - Caddy continues listening on port8182. Private application ports are loopback8183/8184. `/internal/deployment` is omitted from the public route allowlist and also requires a dedicated deployment token. The user-facing admin token/cookie cannot control deployments.
 - Admission draining covers the complete forwarding and audit-finalization block. Any failed finalization increments `unsettled`, blocks readiness and prevents automatic old-container shutdown. Reconcile failures manually; there is deliberately no “clear failures” API.
 - New request/response audit events must be durably acknowledged before the configured strict publisher forwards them. Audit writer lag does not imply capture loss; broker reachability is checked by readiness but cannot guarantee the next publish succeeds.
@@ -51,7 +51,7 @@ The controller intentionally fails closed when a prior deployment manifest is no
 ## Required acceptance evidence before enabling automatic delivery
 
 - Two instances concurrently enforce one member concurrency/RPM limit and shared authentication budgets; process death releases capacity only after lease expiry.
-- Starting green never interrupts blue's live ledger/details. An expired owner is recovered, a legacy NULL owner is preserved, and a fenced process cannot renew.
+- Starting green never interrupts blue's live ledger/details. An expired owner is recovered, a legacy NULL owner is preserved, and a fenced identity cannot renew.
 - Login/logout/revocation/CSRF work across colors; `/manage` remains private; `/internal`, actuator, DB and broker are not publicly routed.
 - Twenty concurrent SSE requests, including requests longer than30seconds, survive both route switch and rollback byte-for-byte. New traffic reaches the new release. Cancellation, timeouts and late ledger/audit failures behave correctly.
 - Kill broker/worker/database in an isolated test: verify fail-closed publishing, bounded resource use, replay/idempotency and backlog recovery. Never restore mock mode in production.
