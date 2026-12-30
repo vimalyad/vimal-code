@@ -127,8 +127,8 @@ public final class JdbcAuditProjector {
                         ((Number)m.get("cache_creation")).longValue(),((Number)m.get("cache_read")).longValue(),Boolean.TRUE.equals(m.get("seen")),components,Boolean.TRUE.equals(m.get("complete")));
                 Integer count=jdbc.queryForObject("SELECT COUNT(*) FROM requests WHERE id=?",Integer.class,e.requestId());
                 if(count==null||count!=1)throw new AuditUnavailableException("Request admission must exist before result projection");
-                new dev.vimalcode.persistence.JdbcRequestLedger(jdbc).finish(e.requestId(),new dev.vimalcode.domain.RequestResult(
-                        (String)m.get("state"),((Number)m.get("status")).intValue(),((Number)m.get("duration_ms")).longValue(),(String)m.get("upstream_id"),usage));
+                new dev.vimalcode.persistence.JdbcRequestLedger(jdbc).projectResult(e.requestId(),new dev.vimalcode.domain.RequestResult(
+                        (String)m.get("state"),((Number)m.get("status")).intValue(),((Number)m.get("duration_ms")).longValue(),(String)m.get("upstream_id"),usage),(String)m.get("owner_instance"));
             }
             default -> throw new AuditUnavailableException("Unsupported audit operation kind");
         }

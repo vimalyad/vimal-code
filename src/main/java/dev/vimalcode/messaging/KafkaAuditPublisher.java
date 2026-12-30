@@ -13,7 +13,7 @@ public final class KafkaAuditPublisher implements AuditPublisher, AutoCloseable 
     private final AuditCodec codec=new AuditCodec();
     private final MeterRegistry metrics;
     /** How long new requests and record writes wait for a fresh broker check. One limit is shared by all callers in an outage. */
-    static final Duration ADMISSION_WAIT=Duration.ofSeconds(2),WRITE_WAIT=Duration.ofSeconds(5);
+    static final Duration PROBE_WAIT=Duration.ofSeconds(45),RESERVE_WAIT=Duration.ofSeconds(2);
     private final AuditGate gate;
     private final int partitions;
     private final AuditMemoryBudget memory=new AuditMemoryBudget();
@@ -31,27 +31,36 @@ public final class KafkaAuditPublisher implements AuditPublisher, AutoCloseable 
         totalTimer=timer("meter.audit.publish.ack");memoryTimer=timer("meter.audit.publish.memory.wait");brokerWaitTimer=timer("meter.audit.publish.future.wait");
     }
     public boolean ready(){return gate.ready();}
-    public boolean awaitReady(){return gate.awaitReady(ADMISSION_WAIT);}
+    public boolean awaitReady(){return gate.awaitReady(PROBE_WAIT);}
     public void publish(List<AuditOperation> operations){
+        publishChecked(operations,()->{});
+    }
+    @Override public void publishChecked(List<AuditOperation> operations,Runnable check){
         if(operations.size()>64)throw new AuditUnavailableException("Audit batch exceeds bound");
-        long started=System.nanoTime(),deadline=started+TimeUnit.SECONDS.toNanos(15);
-        // Wait before taking memory slots, so waiting writers do not starve others. The refused case falls through to the
-        // capacity check, which reports it.
-        gate.awaitReady(WRITE_WAIT);
+        long started=System.nanoTime();
+        // Wait outside the memory budget. A timed-out probe must never fall through to a send.
+        try {
+            if(!gate.awaitReady(PROBE_WAIT))throw new IllegalStateException("Audit guard refused the write: "+gate.describe());
+            publishReady(operations,check);
+        }catch(InterruptedException e){Thread.currentThread().interrupt();throw new AuditUnavailableException("Audit publish interrupted",e);}
+        catch(Exception e){metrics.counter("meter.audit.publish.failures").increment();throw new AuditUnavailableException("Audit acknowledgement unavailable",e);}
+        finally{totalTimer.record(System.nanoTime()-started,TimeUnit.NANOSECONDS);}
+    }
+    private void publishReady(List<AuditOperation> operations,Runnable check)throws Exception {
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);
         try (var reservation=reserve(operations)) {
-            if(!gate.awaitReserve(reservation.encodedBytes()*2,ADMISSION_WAIT))throw new IllegalStateException("Audit guard refused the write: "+gate.describe());
+            if(!gate.awaitReserve(reservation.encodedBytes()*2,RESERVE_WAIT))throw new IllegalStateException("Audit guard refused the write: "+gate.describe());
             // At most eight wire records outstanding, even for a maximum-size request body.
             var pending=new ArrayList<Future<RecordMetadata>>(8);
             for(AuditOperation op:operations)for(AuditEnvelope part:codec.split(op)){
                 if(System.nanoTime()>=deadline)throw new TimeoutException("Audit operation deadline exceeded");
+                check.run();
                 // Explicit fixed partition mapping avoids metadata expansion reordering an active request.
                 pending.add(producer.send(new ProducerRecord<>(topic,Math.floorMod(op.requestId().hashCode(),partitions),op.requestId(),codec.encode(part))));
                 if(pending.size()==8){ack(pending,deadline);pending.clear();}
             }
             ack(pending,deadline);
-        }catch(InterruptedException e){Thread.currentThread().interrupt();throw new AuditUnavailableException("Audit publish interrupted",e);}
-        catch(Exception e){metrics.counter("meter.audit.publish.failures").increment();throw new AuditUnavailableException("Audit acknowledgement unavailable",e);}
-        finally{totalTimer.record(System.nanoTime()-started,TimeUnit.NANOSECONDS);}
+        }
     }
     private void ack(List<Future<RecordMetadata>> pending,long deadline)throws Exception{
         if(pending.isEmpty())return;

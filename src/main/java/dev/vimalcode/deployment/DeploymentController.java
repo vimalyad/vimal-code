@@ -38,7 +38,7 @@ public class DeploymentController {
         boolean healthy=lease.healthy();
         boolean auditReady=audit.ready();
         return ResponseEntity.status(healthy?200:503).body(Map.of("instance",lease.id(),"release",lease.release(),
-                "ready",healthy&&auditReady&&!state.draining()&&state.unsettled()==0,"auditReady",auditReady,"draining",state.draining(),"active",state.active(),"unsettled",state.unsettled()));
+                "leaseHealthy",healthy,"ready",healthy&&auditReady&&!state.draining()&&state.unsettled()==0,"auditReady",auditReady,"draining",state.draining(),"active",state.active(),"unsettled",state.unsettled()));
     }
     @PostMapping("/drain") public Map<String,Object> drain(HttpServletRequest request) {
         authenticate(request); state.drain(); return Map.of("draining",true,"active",state.active());

@@ -24,9 +24,16 @@ public class KafkaRequestLedger implements RequestLedger {
     public void identify(String id,String provider,String account,String client,String session,String agent){admission.identify(id,provider,account,client,session,agent);}
     public void finish(String id,RequestResult result){
         Usage u=result.usage();var m=new HashMap<String,Object>();
+        String owner=admission.requestOwner();
+        if(owner!=null)m.put("owner_instance",owner);
         m.put("state",result.state());m.put("status",result.status());m.put("duration_ms",result.durationMs());m.put("upstream_id",result.upstreamId());
         m.put("input",u.input());m.put("output",u.output());m.put("cache_creation",u.cacheCreation());m.put("cache_read",u.cacheRead());
         m.put("seen",u.seen());m.put("components",u.components());m.put("complete",u.complete());
-        publisher.publish(List.of(new AuditOperation(id+":RESULT",id,"RESULT",Instant.now().toString(),m)));
+        var operations=List.of(new AuditOperation(id+":RESULT",id,"RESULT",Instant.now().toString(),m));
+        if(owner==null) publisher.publish(operations);
+        else publisher.publishChecked(operations,()->{
+            if(!owner.equals(admission.requestOwner()))
+                throw new dev.vimalcode.audit.AuditUnavailableException("Request owner changed");
+        });
     }
 }

@@ -11,7 +11,7 @@ import java.time.Duration;
 /** Fail-closed cached probes plus a bounded write reservation between disk probes. */
 public final class KafkaAuditSafetyGuard implements AuditGate, AutoCloseable {
     /** Reason names are monitoring labels: append new ones, never rename. */
-    public enum Reason { WARMING_UP,READY,TOPIC_PARTITIONS,RETENTION_POLICY,CONSUMER_WATERMARK,BACKLOG_LIMIT,DISK_HEADROOM,LOG_BUDGET,DEPENDENCY_UNAVAILABLE,WORKER_STALLED }
+    public enum Reason { WARMING_UP,READY,TOPIC_PARTITIONS,RETENTION_POLICY,CONSUMER_WATERMARK,BACKLOG_LIMIT,DISK_HEADROOM,LOG_BUDGET,DEPENDENCY_UNAVAILABLE,WORKER_STALLED,LEADER_UNAVAILABLE }
     /** Defaults: a burst may queue this many records; a worker that commits nothing for this long while records wait is stuck. */
     public static final long DEFAULT_MAX_BACKLOG=500_000,DEFAULT_STALL_SECONDS=120;
 
@@ -80,16 +80,14 @@ public final class KafkaAuditSafetyGuard implements AuditGate, AutoCloseable {
         long limit=waitUntil(patience);
         try{
             while(waitable()&&limit-System.nanoTime()>0){
-                long slept=System.nanoTime();
-                Thread.sleep(WAIT_STEP_MILLIS); // outside the monitor, so probes and other callers proceed
-                long frozen=System.nanoTime()-slept-TimeUnit.MILLISECONDS.toNanos(WAIT_STEP_MILLIS);
-                if(frozen>TimeUnit.MILLISECONDS.toNanos(500))limit+=frozen; // probes stood still too; do not count it
+                TimeUnit.NANOSECONDS.sleep(Math.min(TimeUnit.MILLISECONDS.toNanos(WAIT_STEP_MILLIS),limit-System.nanoTime()));
+                if(System.nanoTime()>=limit)break;
                 if(attempt.getAsBoolean())return true;
             }
         }catch(InterruptedException e){Thread.currentThread().interrupt();}
         return false;
     }
-    private synchronized boolean waitable(){return safe||reason==Reason.DEPENDENCY_UNAVAILABLE;}
+    private synchronized boolean waitable(){return safe||reason==Reason.DEPENDENCY_UNAVAILABLE||reason==Reason.LEADER_UNAVAILABLE;}
     /** The end of the wait shared by everyone refused since the last good probe. */
     private synchronized long waitUntil(Duration patience){
         long now=System.nanoTime();
@@ -123,7 +121,7 @@ public final class KafkaAuditSafetyGuard implements AuditGate, AutoCloseable {
             require(description.partitions().size()==partitions,Reason.TOPIC_PARTITIONS);
             Set<Integer> brokers=new HashSet<>();Map<TopicPartition,OffsetSpec> starts=new HashMap<>(),ends=new HashMap<>();
             for(var partition:description.partitions()){
-                require(partition.leader()!=null&&partition.leader().id()>=0,Reason.TOPIC_PARTITIONS);
+                require(partition.leader()!=null&&partition.leader().id()>=0,Reason.LEADER_UNAVAILABLE);
                 brokers.add(partition.leader().id());var tp=new TopicPartition(topic,partition.partition());
                 starts.put(tp,OffsetSpec.earliest());ends.put(tp,OffsetSpec.latest());
             }

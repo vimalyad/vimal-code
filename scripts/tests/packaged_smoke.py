@@ -55,6 +55,33 @@ def main():
                     except (OSError,ValueError):pass
                     time.sleep(.5)
                 else:raise RuntimeError('Packaged application never became ready')
+                # Expire only this disposable schema's owner. Exercise the actual scheduled heartbeat.
+                old=uuid.UUID(json.loads(body)['instance'])
+                sql(f"UPDATE {schema}.gateway_instances SET lease_until=0 WHERE id='{old}';")
+                saw_failure=False
+                deadline=time.monotonic()+20
+                while time.monotonic()<deadline:
+                    code,body=request('/internal/deployment',tokens['deploy'])
+                    state=json.loads(body)
+                    if code==503 and not state['leaseHealthy']:
+                        assert not state['ready']
+                        assert request('/actuator/health/readiness')[0]==503
+                        saw_failure=True
+                    elif code==200 and state['ready'] and uuid.UUID(state['instance'])!=old:
+                        break
+                    time.sleep(.25)
+                else:raise RuntimeError('Scheduled heartbeat never replaced expired lease')
+                assert saw_failure and request('/actuator/health/readiness')[0]==200
+                new=uuid.UUID(state['instance'])
+                def lease_until(owner):
+                    return int(subprocess.check_output(psql+['-At'],text=True,
+                        input=f"SELECT lease_until FROM {schema}.gateway_instances WHERE id='{owner}';"))
+                initial=lease_until(new)
+                deadline=time.monotonic()+12
+                while time.monotonic()<deadline and lease_until(new)==initial:
+                    time.sleep(.5)
+                assert lease_until(old)==0 and lease_until(new)>initial
+                print('Expired lease stayed fenced. Readiness recovered and the replacement renewed.')
                 code,html=request('/')
                 assert code==200 and b'id="root"' in html
                 assets=re.findall(rb'(?:src|href)="(/assets/react/[^"]+)"',html)

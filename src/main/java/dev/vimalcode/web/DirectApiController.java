@@ -85,7 +85,7 @@ public class DirectApiController {
         if (owner.isEmpty()) { error(response, 401, "invalid_api_key", "Direct API key is invalid or inactive"); return; }
         if (request.getQueryString() != null) { error(response, 400, "invalid_request", "Query parameters are not supported"); return; }
         if (!embeddingSlots.tryAcquire()) { response.setHeader("Retry-After", "1"); error(response, 429, "overloaded", "Embeddings capacity is busy"); return; }
-        try (var tracking = deployment.enter()) {
+        try (var tracking = deployment.enter(); var generation = lease.pin()) {
             int limit = 8 * 1024 * 1024;
             if (request.getContentLengthLong() > limit) { error(response, 413, "request_too_large", "Request exceeds 8 MiB"); return; }
             byte[] body = request.getInputStream().readNBytes(limit + 1);
@@ -109,7 +109,7 @@ public class DirectApiController {
         }
         if (request.getQueryString() != null) { error(response, 400, "invalid_request", "Query parameters are not supported"); return; }
         if (!slots.tryAcquire()) { error(response, 503, "overloaded", "Direct API is busy"); return; }
-        try (var tracking = deployment.enter()) {
+        try (var tracking = deployment.enter(); var generation = lease.pin()) {
             String token = auth.substring(7);
             var owner = keys.owner(token);
             if (owner.isEmpty()) { error(response, 401, "invalid_api_key", "Direct API key is invalid or inactive"); return; }
@@ -263,6 +263,7 @@ public class DirectApiController {
         }
 
         void write(byte[] bytes, int length, boolean streaming) throws IOException {
+            lease.requireHealthy();
             try {
                 response.getOutputStream().write(bytes, 0, length);
                 if (streaming) response.flushBuffer();
