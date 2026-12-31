@@ -19,7 +19,11 @@ public final class ResponsesToAnthropic {
     private int nextIndex;
     private boolean started, finished, sawToolCall, accepted;
     private ObjectNode failure;
+    private String failureCode = "";
     private String messageId = "msg_" + UUID.randomUUID().toString().replace("-", "");
+
+    private static final List<String> MODEL_EVENTS = List.of("response.output_", "response.content_part", "response.reasoning", "response.function_call",
+            "response.custom_tool_call", "response.refusal", "response.completed", "response.incomplete");
 
     private static final class Block { int index; boolean tool, open, sentContent; }
 
@@ -99,16 +103,18 @@ public final class ResponsesToAnthropic {
         return e;
     }
 
+    private Failed failed() {
+        return new Failed(AnthropicToResponses.JSON.writeValueAsBytes(failure), failure.path("error").path("message").asString(""), failureCode);
+    }
+
     /** Converts one Responses event (the parsed JSON of an SSE data line). */
     public List<ObjectNode> accept(JsonNode ev) {
         var out = new ArrayList<ObjectNode>();
         if (finished) return out;
         String type = ev.path("type").asString("");
         start(out);
-        switch (type) {
-            case "", "error", "response.created", "response.queued", "response.in_progress", "response.failed" -> { }
-            default -> accepted = true;
-        }
+        // Only the model's own events count: rate limits, metadata and keepalives can come before an overload report.
+        if (MODEL_EVENTS.stream().anyMatch(type::startsWith)) accepted = true;
         int index = ev.path("output_index").asInt(-1);
         switch (type) {
             case "response.output_item.added" -> {
@@ -144,9 +150,14 @@ public final class ResponsesToAnthropic {
                 String reason = ev.path("response").path("incomplete_details").path("reason").asString("");
                 finish(ev.path("response"), reason.equals("max_output_tokens") ? "max_tokens" : sawToolCall ? "tool_use" : "end_turn", out);
             }
-            case "response.failed" -> out.add(error("api_error", "The fallback model failed: "
-                    + ev.path("response").path("error").path("message").asString("unknown error")));
-            case "error" -> out.add(error("api_error", "The fallback model failed: " + ev.path("message").asString(ev.path("error").path("message").asString("unknown error"))));
+            case "response.failed" -> {
+                failureCode = ev.path("response").path("error").path("code").asString("");
+                out.add(error("api_error", "The fallback model failed: " + ev.path("response").path("error").path("message").asString("unknown error")));
+            }
+            case "error" -> {
+                failureCode = ev.path("code").asString(ev.path("error").path("code").asString(ev.path("error").path("type").asString("")));
+                out.add(error("api_error", "The fallback model failed: " + ev.path("message").asString(ev.path("error").path("message").asString("unknown error"))));
+            }
             default -> { }
         }
         return out;
@@ -172,7 +183,7 @@ public final class ResponsesToAnthropic {
         catch (TimeoutException slow) { return events; }
         catch (ExecutionException e) { throw new IOException("Reply ended before it began", e.getCause()); }
         if (converter.failure != null && !converter.accepted())
-            throw new Failed(AnthropicToResponses.JSON.writeValueAsBytes(converter.failure), converter.failure.path("error").path("message").asString(""));
+            throw converter.failed();
         return events;
     }
 
@@ -247,9 +258,20 @@ public final class ResponsesToAnthropic {
 
     /** The upstream failed mid-reply: {@code body} is an Anthropic error object, which must not be sent as a 200. */
     public static final class Failed extends IOException {
+        private static final Set<String> QUOTA = Set.of("insufficient_quota", "usage_limit_reached", "usage_not_included");
+        private static final Set<String> PASSING = Set.of("server_is_overloaded", "slow_down", "server_error", "rate_limit_exceeded", "vector_store_timeout");
         private final byte[] body;
-        Failed(byte[] body, String message) { super(message); this.body = body; }
+        private final String code;
+        Failed(byte[] body, String message, String code) { super(message); this.body = body; this.code = code; }
         public byte[] body() { return body.clone(); }
+        /** The account's own allowance is used up; another account can serve the request. */
+        boolean quota() { return QUOTA.contains(code); }
+        /** Worth trying again. Anything else, such as a refused prompt, says no to this request wherever it is sent. */
+        boolean passing() {
+            String text = getMessage().toLowerCase(Locale.ROOT);
+            return PASSING.contains(code) || code.isEmpty() && (text.contains("overloaded") || text.contains("server error")
+                    || text.contains("try again") || text.contains("ended before completing"));
+        }
     }
 
     /** Builds a complete Anthropic message (non-streaming client request) from the same events. */
@@ -283,7 +305,7 @@ public final class ResponsesToAnthropic {
                 }
             }
         }
-        if (error != null) throw new Failed(AnthropicToResponses.JSON.writeValueAsBytes(error), error.path("error").path("message").asString(""));
+        if (error != null) throw converter.failed();
         toolJson.forEach((i, json) -> {
             JsonNode parsed;
             try { parsed = AnthropicToResponses.JSON.readTree(json.isEmpty() ? "{}" : json.toString()); }

@@ -638,6 +638,41 @@ class FallbackRouterTest {
             assertThat(codex.bodies).hasSize(1); assertThat(broker.bodies).isEmpty();
         }
     }
+    static String failedWith(String code, String message) {
+        return CREATED + "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"" + code + "\",\"message\":\"" + message + "\"}}}\n\n";
+    }
+    @Test void aRefusedPromptIsFinalAndNeverBlamedOnTheAccountOrBilled() throws Exception {
+        for (boolean stream : new boolean[]{true, false}) for (String code : List.of("invalid_prompt", "cyber_policy", "something_new")) {
+            setUp(); claudeOutOfQuota();
+            codex.admission = replies(failedWith(code, "Invalid prompt: please try again with a different prompt."));
+            var reply = router.route(anthropic, "POST", "/v1/messages", headers("s1"), request("claude-opus-5-5", stream));
+            assertThat(reply.status()).as(code).isEqualTo(400); assertThat(body(reply)).contains("invalid_request_error", "Invalid prompt");
+            assertThat(codex.bodies).hasSize(1); assertThat(broker.bodies).isEmpty();
+            assertThat(health.view("codex-primary").usable(now.get())).isTrue();
+        }
+    }
+    @Test void anAllowanceUsedUpInsideTheReplyMovesOnLikeAQuotaRefusal() throws Exception {
+        claudeOutOfQuota();
+        codex.admission = replies(failedWith("usage_limit_reached", "The usage limit has been reached"));
+        assertThat(body(router.route(anthropic, "POST", "/v1/messages", headers("s1"), request("claude-opus-5-5", true)))).contains("\"text\":\"hi\"");
+        assertThat(codex.bodies).hasSize(1); assertThat(broker.bodies).hasSize(1);
+        assertThat(health.view("codex-primary").quotaBlockedUntil()).isAfter(now.get());
+    }
+    @Test void housekeepingEventsBeforeAnOverloadDoNotCountAsAReply() throws Exception {
+        claudeOutOfQuota();
+        codex.admission = replies(CREATED + "data: {\"type\":\"codex.rate_limits\"}\n\ndata: {\"type\":\"keepalive\"}\n\ndata: {\"type\":\"response.metadata\"}\n\n" + OVERLOADED.substring(CREATED.length()), SSE_OK);
+        assertThat(body(router.route(anthropic, "POST", "/v1/messages", headers("s1"), request("claude-opus-5-5", true)))).contains("\"text\":\"hi\"");
+        assertThat(codex.bodies).hasSize(2);
+    }
+    @Test void retriesStopWhenTheRequestHasWaitedLongEnough() throws Exception {
+        claudeOutOfQuota(); deployments.removeIf(d -> d.anthropic() || d.broker());
+        router.holdBudget = Duration.ZERO;
+        codex.admission = replies(OVERLOADED);
+        var reply = router.route(anthropic, "POST", "/v1/messages", headers("s1"), request("claude-opus-5-5", true));
+        assertThat(body(reply)).contains("overloaded"); // as a status or inside the stream, but at once
+        assertThat(codex.bodies).hasSize(1); reply.close();
+        assertThat(health.view("codex-primary").inFlight()).isZero();
+    }
     @Test void aConnectionLostBeforeTheReplyBeganIsRetried() throws Exception {
         claudeOutOfQuota();
         codex.admission = replies(CREATED, SSE_OK);
