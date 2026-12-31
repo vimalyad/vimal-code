@@ -6,6 +6,8 @@ import sys
 import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
+import io
+import urllib.error
 import json
 import subprocess
 import zipfile
@@ -154,6 +156,21 @@ class DeploymentTests(unittest.TestCase):
                         {"Config":{"Labels":{"org.opencontainers.image.revision":sha}}}):
             with self.subTest(changed=changed),patch.object(deploy,"run",return_value=SimpleNamespace(stdout=json.dumps([{**inspected,**changed}]))):
                 with self.assertRaises(RuntimeError):deploy.prepare_image(image,sha)
+
+    def test_status_of_a_gateway_that_lost_its_lease_is_still_read(self):
+        deploy=load("blue_green")
+        def refuse(code,body):
+            return urllib.error.HTTPError("http://x",code,"",{},io.BytesIO(body))
+        status=b'{"active":0,"unsettled":2,"ready":true,"leaseHealthy":false}'
+        with tempfile.TemporaryDirectory() as folder,patch.object(deploy,"ROOT",Path(folder)):
+            (Path(folder)/"secrets").mkdir();(Path(folder)/"secrets/deploy-token").write_text("t"*40)
+            with patch.object(deploy.urllib.request,"urlopen",side_effect=lambda *a,**k:(_ for _ in ()).throw(refuse(503,status))):
+                self.assertEqual((deploy.api("blue")["active"],deploy.api("blue")["unsettled"],deploy.api("blue")["ready"]),(0,2,False))
+                with self.assertRaisesRegex(RuntimeError,"reconciliation"):deploy.wait_drained("blue",5)
+                with self.assertRaises(urllib.error.HTTPError):deploy.api("blue","/drain")
+            for code,body in ((503,b"upstream down"),(503,b"[]"),(503,b"{}"),(500,status),(404,b"")):
+                with self.subTest(code=code,body=body),patch.object(deploy.urllib.request,"urlopen",side_effect=refuse(code,body)):
+                    with self.assertRaises(urllib.error.HTTPError):deploy.api("blue")
 
     def test_registry_digest_is_pulled_only_when_absent_and_its_revision_checked(self):
         deploy=load("blue_green");sha="b"*40
