@@ -651,6 +651,29 @@ class FallbackRouterTest {
             assertThat(health.view("codex-primary").usable(now.get())).isTrue();
         }
     }
+    @Test void everyPassingFailureIsRetriedWhateverItsShape() throws Exception {
+        for (boolean stream : new boolean[]{true, false}) for (String event : List.of(
+                "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"busy\"}}",
+                "{\"type\":\"error\",\"error\":{\"type\":\"service_unavailable_error\",\"code\":null,\"message\":\"Our servers are currently overloaded.\"}}",
+                "{\"type\":\"error\",\"code\":\"server_error\",\"message\":\"x\"}",
+                "{\"type\":\"error\",\"code\":null,\"message\":\"An internal error occurred\"}",
+                "{\"type\":\"response.failed\",\"response\":{\"error\":null}}",
+                "{\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":null,\"message\":\"An internal error occurred\"}}}",
+                "{\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"rate_limit_exceeded\",\"message\":\"slow\"}}}")) {
+            setUp(); claudeOutOfQuota();
+            codex.admission = replies(CREATED + "data: " + event + "\n\n", SSE_OK);
+            assertThat(body(router.route(anthropic, "POST", "/v1/messages", headers("s1"), request("claude-opus-5-5", stream)))).as(event).contains("\"text\":\"hi\"");
+            assertThat(codex.bodies).as(event).hasSize(2); assertThat(broker.bodies).isEmpty();
+        }
+    }
+    @Test void aModelMissingInsideTheReplyMovesOnAsItDoesOverHttp() throws Exception {
+        for (boolean stream : new boolean[]{true, false}) {
+            setUp(); claudeOutOfQuota();
+            codex.admission = replies(failedWith("model_not_found", "The model does not exist"));
+            assertThat(body(router.route(anthropic, "POST", "/v1/messages", headers("s1"), request("claude-opus-5-5", stream)))).contains("\"text\":\"hi\"");
+            assertThat(codex.bodies).hasSize(1); assertThat(broker.bodies).hasSize(1);
+        }
+    }
     @Test void anAllowanceUsedUpInsideTheReplyMovesOnLikeAQuotaRefusal() throws Exception {
         claudeOutOfQuota();
         codex.admission = replies(failedWith("usage_limit_reached", "The usage limit has been reached"));

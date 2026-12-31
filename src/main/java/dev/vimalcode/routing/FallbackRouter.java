@@ -467,6 +467,10 @@ public class FallbackRouter {
                         if (!d.broker()) health.quotaExhausted(d.id(), clock.get().plusSeconds(900), "quota");
                         return new Outcome(Kind.QUOTA, failure(429, "rate_limit_error", label, e, d, t));
                     }
+                    if (d.codex() && e.modelMissing()) {
+                        health.otherFailure(d.id(), "model not found");
+                        return new Outcome(Kind.SKIPPED, failure(404, "not_found_error", label, e, d, t));
+                    }
                     if (!e.passing()) {
                         // As with an HTTP refusal: not the account's fault, and never replayed on the paid tier.
                         health.otherFailure(d.id(), "reply refused");
@@ -474,12 +478,12 @@ public class FallbackRouter {
                     }
                     last = new Outcome(Kind.TRANSIENT, failure(529, "overloaded_error", label, e, d, t));
                     LOG.warn("Deployment {} failed before replying", d.id());
-                    if (giveUp(d, "reply failed", s, attempt) || System.nanoTime() >= deadline) return last;
+                    if (giveUp(d, "reply failed", s, attempt) || t.clientStreaming() && System.nanoTime() >= deadline) return last;
                     env.sleep(backoff(attempt, null));
                     continue;
                 } catch (IOException e) {
                     close(both);
-                    if (giveUp(d, "reply interrupted", s, attempt) || System.nanoTime() >= deadline) return last;
+                    if (giveUp(d, "reply interrupted", s, attempt) || t.clientStreaming() && System.nanoTime() >= deadline) return last;
                     env.sleep(backoff(attempt, null));
                     continue;
                 } catch (InterruptedException | RuntimeException | Error e) { close(both); throw e; }

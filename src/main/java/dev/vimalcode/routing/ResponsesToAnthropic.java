@@ -19,7 +19,7 @@ public final class ResponsesToAnthropic {
     private int nextIndex;
     private boolean started, finished, sawToolCall, accepted;
     private ObjectNode failure;
-    private String failureCode = "";
+    private String failureCode = "", failureType = "";
     private String messageId = "msg_" + UUID.randomUUID().toString().replace("-", "");
 
     private static final List<String> MODEL_EVENTS = List.of("response.output_", "response.content_part", "response.reasoning", "response.function_call",
@@ -103,8 +103,13 @@ public final class ResponsesToAnthropic {
         return e;
     }
 
+    private static String text(JsonNode node, String field) { return node.path(field).isString() ? node.path(field).asString() : ""; }
+    private void reason(JsonNode error, String code) {
+        failureCode = code.isEmpty() ? text(error, "code") : code;
+        failureType = text(error, "type");
+    }
     private Failed failed() {
-        return new Failed(AnthropicToResponses.JSON.writeValueAsBytes(failure), failure.path("error").path("message").asString(""), failureCode);
+        return new Failed(AnthropicToResponses.JSON.writeValueAsBytes(failure), failure.path("error").path("message").asString(""), failureCode, failureType);
     }
 
     /** Converts one Responses event (the parsed JSON of an SSE data line). */
@@ -151,11 +156,11 @@ public final class ResponsesToAnthropic {
                 finish(ev.path("response"), reason.equals("max_output_tokens") ? "max_tokens" : sawToolCall ? "tool_use" : "end_turn", out);
             }
             case "response.failed" -> {
-                failureCode = ev.path("response").path("error").path("code").asString("");
+                reason(ev.path("response").path("error"), "");
                 out.add(error("api_error", "The fallback model failed: " + ev.path("response").path("error").path("message").asString("unknown error")));
             }
             case "error" -> {
-                failureCode = ev.path("code").asString(ev.path("error").path("code").asString(ev.path("error").path("type").asString("")));
+                reason(ev.path("error"), text(ev, "code"));
                 out.add(error("api_error", "The fallback model failed: " + ev.path("message").asString(ev.path("error").path("message").asString("unknown error"))));
             }
             default -> { }
@@ -259,18 +264,19 @@ public final class ResponsesToAnthropic {
     /** The upstream failed mid-reply: {@code body} is an Anthropic error object, which must not be sent as a 200. */
     public static final class Failed extends IOException {
         private static final Set<String> QUOTA = Set.of("insufficient_quota", "usage_limit_reached", "usage_not_included");
-        private static final Set<String> PASSING = Set.of("server_is_overloaded", "slow_down", "server_error", "rate_limit_exceeded", "vector_store_timeout");
+        private static final Set<String> PASSING = Set.of("server_is_overloaded", "slow_down", "server_error", "rate_limit_exceeded", "vector_store_timeout",
+                "overloaded_error", "service_unavailable_error", "internal_server_error", "api_error");
         private final byte[] body;
-        private final String code;
-        Failed(byte[] body, String message, String code) { super(message); this.body = body; this.code = code; }
+        private final String code, type;
+        Failed(byte[] body, String message, String code, String type) { super(message); this.body = body; this.code = code; this.type = type; }
         public byte[] body() { return body.clone(); }
         /** The account's own allowance is used up; another account can serve the request. */
         boolean quota() { return QUOTA.contains(code); }
-        /** Worth trying again. Anything else, such as a refused prompt, says no to this request wherever it is sent. */
+        boolean modelMissing() { return code.equals("model_not_found"); }
+        /** Worth trying again. A reason we do not know, such as a refused prompt, says no to this request wherever it is sent. */
         boolean passing() {
-            String text = getMessage().toLowerCase(Locale.ROOT);
-            return PASSING.contains(code) || code.isEmpty() && (text.contains("overloaded") || text.contains("server error")
-                    || text.contains("try again") || text.contains("ended before completing"));
+            if (PASSING.contains(code) || PASSING.contains(type)) return true;
+            return code.isEmpty() && !type.equals("invalid_request_error");
         }
     }
 
