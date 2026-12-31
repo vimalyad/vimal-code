@@ -1,3 +1,4 @@
+import DirectApiGuide from '../shared/DirectApiGuide';
 import { Figure } from '../shared/Figure';
 import {ResponsiveTable} from '../shared/design'
 import { useEffect, useId, useRef, useState } from 'react';
@@ -61,14 +62,16 @@ export default function VirtualKeyRequest() {
   }
 
   return <section className="card" aria-labelledby={`${id}-title`}>
-    <div className="row"><h2 id={`${id}-title`}>Direct OpenAI virtual key</h2>
+    <div className="row"><h2 id={`${id}-title`}>Direct API key</h2>
       <button className="secondary" type="button" disabled={loading || busy} onClick={() => { setStatus(undefined); setLoading(true); refresh(value => value + 1); }}>Refresh status</button>
     </div>
     <p>Request a virtual key for direct OpenAI API access through the gateway. An admin must provision it with a weekly budget, rate limit, and list of allowed models.</p>
     <p role="status">{loading ? 'Loading request status…' : status ? labels[status.state] : 'Request status unavailable'}</p>
     {status?.request && <p className="muted">Your request: {status.request.reason}</p>}
     {error && <p className="error" role="alert">{error}</p>}
-    {!loading && status?.state === 'active' && <>{recordingNotice}{status.limits && <KeyLimits limits={status.limits} />}<ActiveKey /><EmbeddingUsage revision={revision} /></>}
+    {!loading && status?.state === 'active' && <>{recordingNotice}{status.limits && <KeyLimits limits={status.limits} />}<ActiveKey />
+      <details><summary>How to use your Direct API key</summary><DirectApiGuide limits={status.limits} /></details>
+      <EmbeddingUsage revision={revision} /></>}
     {status?.state === 'revoked' && <p>This virtual key no longer works.</p>}
     {(status?.state === 'none' || status?.state === 'rejected' || status?.state === 'revoked') &&
       <form className="access-request" onSubmit={submit}>
