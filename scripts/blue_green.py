@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -82,8 +83,20 @@ def api(color, action="", timeout=8):
     request = urllib.request.Request(f"http://127.0.0.1:{PORT[color]}/internal/deployment" + action,
                                      headers={"Authorization": "Bearer " + token},
                                      method="POST" if action else "GET")
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.load(response)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as refusal:
+        # A gateway that lost its lease answers 503 with the same status, which a release needs to finish draining it.
+        if action or refusal.code != 503:
+            raise
+        try:
+            state = json.loads(refusal.read(65536))
+        except ValueError:
+            state = None
+        if not isinstance(state, dict) or not {"active", "unsettled", "ready"} <= state.keys():
+            raise refusal from None
+        return {**state, "ready": False}
 
 
 def write_json(path, value):

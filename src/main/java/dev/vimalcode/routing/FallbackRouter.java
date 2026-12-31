@@ -137,6 +137,9 @@ public class FallbackRouter {
                 || text.contains("maximum context length") || text.contains("too many tokens");
     }
 
+    /** How long a streaming reply is held back to see whether it begins. Overload reports arrived within about six seconds. */
+    java.time.Duration replyHold = java.time.Duration.ofSeconds(10); // shorter in tests
+
     enum Kind { SUCCESS, QUOTA, REFUSED, TRANSIENT, CONTEXT, FATAL, SKIPPED, BUSY }
     record Outcome(Kind kind, Routed reply) {}
 
@@ -435,36 +438,35 @@ public class FallbackRouter {
             catch (RuntimeException | Error e) { close(upstream); throw e; }
             int status = response.statusCode();
             if (status == 200) {
-                health.success(d.id(), (System.nanoTime() - started) / 1_000_000);
+                long headersMs = (System.nanoTime() - started) / 1_000_000;
                 var converter = new ResponsesToAnthropic(t.requestedModel(), t.toolNames());
                 var hs = new LinkedHashMap<String, List<String>>();
                 hs.put("request-id", List.of(response.headers().firstValue("x-request-id").orElse(d.account() + "-" + UUID.randomUUID())));
                 Closeable both = upstream;
                 InputStream out;
-                if (t.clientStreaming()) {
-                    hs.put("content-type", List.of("text/event-stream"));
-                    out = ResponsesToAnthropic.streaming(upstream, converter);
-                } else {
-                    hs.put("content-type", List.of("application/json"));
-                    try { out = new ByteArrayInputStream(ResponsesToAnthropic.aggregate(upstream, converter)); }
-                    catch (ResponsesToAnthropic.Failed e) {
-                        // A failure reported inside the reply is still a failure: never send it with HTTP 200.
-                        close(both);
-                        if (contextTooLong(e.body())) return new Outcome(Kind.CONTEXT, json(400,
-                                Map.of("type", "error", "error", Map.of("type", "invalid_request_error", "message", label + ": prompt is too long. " + e.getMessage())),
-                                "openai", d.account(), t.upstreamModel()));
-                        last = new Outcome(Kind.TRANSIENT, json(529,
-                                Map.of("type", "error", "error", Map.of("type", "overloaded_error", "message", e.getMessage())), "openai", d.account(), t.upstreamModel()));
-                        if (giveUp(d, "reply failed", s, attempt)) return last;
-                        env.sleep(backoff(attempt, null));
-                        continue;
-                    }
-                    catch (IOException e) {
-                        close(both);
-                        if (giveUp(d, "reply interrupted", s, attempt)) return last;
-                        continue;
-                    }
-                }
+                hs.put("content-type", List.of(t.clientStreaming() ? "text/event-stream" : "application/json"));
+                try {
+                    out = t.clientStreaming() ? ResponsesToAnthropic.begun(upstream, converter, replyHold)
+                            : new ByteArrayInputStream(ResponsesToAnthropic.aggregate(upstream, converter));
+                } catch (ResponsesToAnthropic.Failed e) {
+                    // A failure reported inside the reply is still a failure: never send it with HTTP 200.
+                    close(both);
+                    if (contextTooLong(e.body())) return new Outcome(Kind.CONTEXT, json(400,
+                            Map.of("type", "error", "error", Map.of("type", "invalid_request_error", "message", label + ": prompt is too long. " + e.getMessage())),
+                            "openai", d.account(), t.upstreamModel()));
+                    last = new Outcome(Kind.TRANSIENT, json(529,
+                            Map.of("type", "error", "error", Map.of("type", "overloaded_error", "message", e.getMessage())), "openai", d.account(), t.upstreamModel()));
+                    LOG.warn("Deployment {} failed before replying", d.id());
+                    if (giveUp(d, "reply failed", s, attempt)) return last;
+                    env.sleep(backoff(attempt, null));
+                    continue;
+                } catch (IOException e) {
+                    close(both);
+                    if (giveUp(d, "reply interrupted", s, attempt)) return last;
+                    env.sleep(backoff(attempt, null));
+                    continue;
+                } catch (InterruptedException | RuntimeException | Error e) { close(both); throw e; }
+                health.success(d.id(), headersMs);
                 return new Outcome(Kind.SUCCESS, new Routed(200, hs, out, "openai", d.account(), t.upstreamModel(), both));
             }
             byte[] error;

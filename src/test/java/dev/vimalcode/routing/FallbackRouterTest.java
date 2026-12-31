@@ -585,6 +585,81 @@ class FallbackRouterTest {
         assertThat(body(failed)).contains("\"type\":\"error\"");
     }
 
+    static final String CREATED = "data: {\"type\":\"response.created\",\"response\":{\"id\":\"r\"}}\n\ndata: {\"type\":\"response.in_progress\",\"response\":{\"id\":\"r\"}}\n\n";
+    static final String OVERLOADED = CREATED + "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"server_is_overloaded\",\"message\":\"Our servers are currently overloaded. Please try again later.\"}}}\n\n";
+    static final String REASONING = "data: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"reasoning\"}}\n\n";
+    /** Answers each send with the next body; the last one repeats. */
+    static java.util.function.Function<String, HttpResponse<InputStream>> replies(String... bodies) {
+        var left = new ArrayDeque<>(List.of(bodies));
+        return member -> response(200, left.size() > 1 ? left.removeFirst() : left.getFirst());
+    }
+
+    @Test void anOverloadReportedInsideAStreamIsRetriedBeforeTheClientSeesAnything() throws Exception {
+        claudeOutOfQuota();
+        codex.admission = replies(OVERLOADED, SSE_OK);
+        var reply = router.route(anthropic, "POST", "/v1/messages", headers("s1"), request("claude-opus-5-5", true));
+        assertThat(reply.status()).isEqualTo(200);
+        assertThat(body(reply)).contains("\"text\":\"hi\"", "message_stop").doesNotContain("overloaded", "\"type\":\"error\"").containsOnlyOnce("event: message_start");
+        assertThat(codex.bodies).hasSize(2); assertThat(broker.bodies).isEmpty(); assertThat(sleeps).containsExactly(500L);
+        reply.close();
+        assertThat(health.view("codex-primary").inFlight()).isZero();
+    }
+    @Test void anAccountThatStaysOverloadedPassesTheRequestOnAndThenCoolsDown() throws Exception {
+        claudeOutOfQuota();
+        codex.admission = replies(OVERLOADED);
+        var reply = router.route(anthropic, "POST", "/v1/messages", headers("s1"), request("claude-opus-5-5", true));
+        assertThat(body(reply)).contains("\"text\":\"hi\"");
+        assertThat(codex.bodies).hasSize(3); assertThat(broker.bodies).hasSize(1);
+        assertThat(health.view("codex-primary").cooldownUntil()).isAfter(now.get());
+        assertThat(health.view("codex-primary").inFlight()).isZero();
+    }
+    @Test void whenEverythingIsOverloadedTheClientGetsARetryableStatusAndIsNotBilledTwice() throws Exception {
+        claudeOutOfQuota();
+        deployments.removeIf(Deployment::anthropic);
+        codex.admission = replies(OVERLOADED); broker.admission = replies(OVERLOADED);
+        var reply = router.route(anthropic, "POST", "/v1/messages", headers("s1"), request("claude-opus-5-5", true));
+        assertThat(reply.status()).isEqualTo(529);
+        assertThat(body(reply)).contains("overloaded_error", "currently overloaded");
+        assertThat(broker.bodies).hasSize(1);
+    }
+    @Test void aStreamThatIsTooLongIsReportedAsSuchAndNeverBilled() throws Exception {
+        claudeOutOfQuota();
+        codex.admission = replies(CREATED + "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"message\":\"Your input exceeds the context window of this model.\"}}}\n\n");
+        var reply = router.route(anthropic, "POST", "/v1/messages", headers("s1"), request("claude-opus-5-5", true));
+        assertThat(reply.status()).isEqualTo(400); assertThat(body(reply)).contains("prompt is too long");
+        assertThat(codex.bodies).hasSize(1); assertThat(broker.bodies).isEmpty();
+    }
+    @Test void aFailureAfterTheModelBeganIsNeverReplayed() throws Exception {
+        for (String begun : List.of(REASONING, "data: {\"type\":\"response.output_text.delta\",\"output_index\":0,\"delta\":\"half\"}\n\n")) {
+            setUp(); claudeOutOfQuota();
+            codex.admission = replies(CREATED + begun + OVERLOADED.substring(CREATED.length()), SSE_OK);
+            var reply = router.route(anthropic, "POST", "/v1/messages", headers("s1"), request("claude-opus-5-5", true));
+            assertThat(reply.status()).isEqualTo(200); assertThat(body(reply)).contains("\"type\":\"error\"").doesNotContain("\"text\":\"hi\"");
+            assertThat(codex.bodies).hasSize(1); assertThat(broker.bodies).isEmpty();
+        }
+    }
+    @Test void aConnectionLostBeforeTheReplyBeganIsRetried() throws Exception {
+        claudeOutOfQuota();
+        codex.admission = replies(CREATED, SSE_OK);
+        assertThat(body(router.route(anthropic, "POST", "/v1/messages", headers("s1"), request("claude-opus-5-5", true)))).contains("\"text\":\"hi\"").doesNotContain("ended before");
+        assertThat(codex.bodies).hasSize(2);
+    }
+    @Test void aSlowStartIsHandedOverWithWhatIsKnownAndStillFinishes() throws Exception {
+        claudeOutOfQuota();
+        router.replyHold = Duration.ofMillis(200);
+        var pipe = new PipedOutputStream(); var source = new PipedInputStream(pipe, 1 << 16);
+        pipe.write(CREATED.getBytes(StandardCharsets.UTF_8)); pipe.flush();
+        var fixed = response(200, "");
+        codex.admission = member -> (HttpResponse<InputStream>) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{HttpResponse.class},
+                (p, m, a) -> m.getName().equals("body") ? source : m.invoke(fixed, a));
+        var reply = router.route(anthropic, "POST", "/v1/messages", headers("s1"), request("claude-opus-5-5", true));
+        var chunk = new byte[4096]; // the client hears from us although the model is still silent
+        assertThat(new String(chunk, 0, reply.body().read(chunk), StandardCharsets.UTF_8)).contains("message_start");
+        pipe.write(SSE_OK.getBytes(StandardCharsets.UTF_8)); pipe.close();
+        assertThat(new String(reply.body().readAllBytes(), StandardCharsets.UTF_8)).contains("\"text\":\"hi\"", "message_stop").doesNotContain("message_start");
+        reply.close(); assertThat(health.view("codex-primary").inFlight()).isZero();
+    }
+
     static final String CLAUDE_TOO_LONG = "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 250000 tokens > 200000 maximum\"}}";
     static final String CODEX_TOO_LONG = "{\"error\":{\"message\":\"Your input exceeds the context window of this model.\",\"code\":\"context_length_exceeded\"}}";
 

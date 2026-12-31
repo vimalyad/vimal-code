@@ -2,7 +2,9 @@ package dev.vimalcode.routing;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.*;
+import java.util.concurrent.*;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -15,7 +17,8 @@ public final class ResponsesToAnthropic {
     private final Map<String, String> toolNames;
     private final Map<Integer, Block> blocks = new HashMap<>();
     private int nextIndex;
-    private boolean started, finished, sawToolCall;
+    private boolean started, finished, sawToolCall, accepted;
+    private ObjectNode failure;
     private String messageId = "msg_" + UUID.randomUUID().toString().replace("-", "");
 
     private static final class Block { int index; boolean tool, open, sentContent; }
@@ -25,6 +28,8 @@ public final class ResponsesToAnthropic {
     }
 
     public boolean finished() { return finished; }
+    /** The model began its reply (even with hidden reasoning), so another account must not answer instead. */
+    private boolean accepted() { return accepted; }
 
     private ObjectNode event(String type) { var e = AnthropicToResponses.JSON.createObjectNode(); e.put("type", type); return e; }
 
@@ -90,6 +95,7 @@ public final class ResponsesToAnthropic {
         var e = event("error");
         var err = e.putObject("error"); err.put("type", type); err.put("message", message);
         finished = true;
+        failure = e;
         return e;
     }
 
@@ -99,6 +105,10 @@ public final class ResponsesToAnthropic {
         if (finished) return out;
         String type = ev.path("type").asString("");
         start(out);
+        switch (type) {
+            case "", "error", "response.created", "response.queued", "response.in_progress", "response.failed" -> { }
+            default -> accepted = true;
+        }
         int index = ev.path("output_index").asInt(-1);
         switch (type) {
             case "response.output_item.added" -> {
@@ -147,49 +157,92 @@ public final class ResponsesToAnthropic {
     }
 
     /** Lazily converts an upstream Responses SSE body into Anthropic SSE bytes. */
-    public static InputStream streaming(InputStream upstream, ResponsesToAnthropic converter) {
-        var reader = new BufferedReader(new InputStreamReader(upstream, StandardCharsets.UTF_8), 65536);
-        return new InputStream() {
-            private byte[] buffer = new byte[0];
-            private int position;
-            private boolean done;
-            private final StringBuilder data = new StringBuilder();
+    public static InputStream streaming(InputStream upstream, ResponsesToAnthropic converter) { return new Events(upstream, converter); }
 
-            private boolean fill() throws IOException {
-                while (position >= buffer.length) {
-                    if (done) return false;
-                    var pending = new ByteArrayOutputStream();
-                    String line = reader.readLine();
-                    if (line == null) {
-                        done = true;
-                        if (!converter.finished()) pending.writeBytes(frame(converter.error("api_error", "The fallback model's stream ended before completing.")));
-                    } else if (line.startsWith("data:")) {
-                        data.append(line.substring(5).stripLeading());
-                        if (data.length() > 32 * 1024 * 1024) throw new IOException("Upstream event too large");
-                        continue;
-                    } else if (line.isEmpty() && !data.isEmpty()) {
-                        String json = data.toString(); data.setLength(0);
-                        if (!json.equals("[DONE]")) {
-                            JsonNode ev;
-                            try { ev = AnthropicToResponses.JSON.readTree(json); } catch (RuntimeException e) { continue; }
-                            for (var out : converter.accept(ev)) pending.writeBytes(frame(out));
-                        }
-                    } else continue;
-                    buffer = pending.toByteArray(); position = 0;
-                }
-                return true;
-            }
+    /**
+     * As {@link #streaming}, but first waits, for at most `hold`, until the model has begun its reply. OpenAI reports an
+     * overload inside a successful response before any output; throws Failed then, or IOException when the connection
+     * ended that early, while the request can still go elsewhere. After `hold` the stream is handed over as it is: a
+     * silent client connection would be cut. The caller closes `upstream` when this throws.
+     */
+    static InputStream begun(InputStream upstream, ResponsesToAnthropic converter, Duration hold) throws IOException, InterruptedException {
+        var events = new Events(upstream, converter);
+        events.opening = CompletableFuture.runAsync(events::open, task -> Thread.startVirtualThread(task));
+        try { events.opening.get(hold.toMillis(), TimeUnit.MILLISECONDS); }
+        catch (TimeoutException slow) { return events; }
+        catch (ExecutionException e) { throw new IOException("Reply ended before it began", e.getCause()); }
+        if (converter.failure != null && !converter.accepted())
+            throw new Failed(AnthropicToResponses.JSON.writeValueAsBytes(converter.failure), converter.failure.path("error").path("message").asString(""));
+        return events;
+    }
 
-            @Override public int read() throws IOException { return fill() ? buffer[position++] & 0xff : -1; }
-            @Override public int read(byte[] b, int off, int len) throws IOException {
-                if (!fill()) return -1;
-                int n = Math.min(len, buffer.length - position);
-                System.arraycopy(buffer, position, b, off, n);
-                position += n;
-                return n;
+    private static final class Events extends InputStream {
+        private final InputStream upstream;
+        private final ResponsesToAnthropic converter;
+        private final BufferedReader reader;
+        private CompletableFuture<Void> opening;
+
+        Events(InputStream upstream, ResponsesToAnthropic converter) {
+            this.upstream = upstream; this.converter = converter;
+            reader = new BufferedReader(new InputStreamReader(upstream, StandardCharsets.UTF_8), 65536);
+        }
+
+        /** Runs on its own thread: converts events until the reply has begun or is over. */
+        private void open() {
+            try { while (!converter.accepted() && !converter.finished() && !done) step(); }
+            catch (IOException e) { throw new UncheckedIOException(e); }
+        }
+
+        private final ByteArrayOutputStream converted = new ByteArrayOutputStream(); // guarded by itself: the opening thread writes, the client reads
+        private byte[] buffer = new byte[0];
+        private int position;
+        private boolean done;
+        private final StringBuilder data = new StringBuilder();
+
+        /** Reads one line of the upstream events. */
+        private void step() throws IOException {
+            String line = reader.readLine();
+            if (line == null) {
+                done = true;
+                if (!converter.finished()) add(converter.error("api_error", "The fallback model's stream ended before completing."));
+            } else if (line.startsWith("data:")) {
+                data.append(line.substring(5).stripLeading());
+                if (data.length() > 32 * 1024 * 1024) throw new IOException("Upstream event too large");
+            } else if (line.isEmpty() && !data.isEmpty()) {
+                String json = data.toString(); data.setLength(0);
+                if (json.equals("[DONE]")) return;
+                JsonNode ev;
+                try { ev = AnthropicToResponses.JSON.readTree(json); } catch (RuntimeException e) { return; }
+                for (var out : converter.accept(ev)) add(out);
             }
-            @Override public void close() throws IOException { upstream.close(); }
-        };
+        }
+        private void add(ObjectNode event) { synchronized (converted) { converted.writeBytes(frame(event)); } }
+
+        private boolean fill() throws IOException {
+            while (position >= buffer.length) {
+                synchronized (converted) { buffer = converted.toByteArray(); converted.reset(); }
+                position = 0;
+                if (buffer.length > 0) break;
+                if (opening != null) {
+                    // Handed over before the reply began: what is converted so far was sent, now wait for that thread.
+                    try { opening.join(); }
+                    catch (CompletionException e) { throw new IOException("Upstream reply ended early", e.getCause()); }
+                    opening = null;
+                } else if (done) return false;
+                else step();
+            }
+            return true;
+        }
+
+        @Override public int read() throws IOException { return fill() ? buffer[position++] & 0xff : -1; }
+        @Override public int read(byte[] b, int off, int len) throws IOException {
+            if (!fill()) return -1;
+            int n = Math.min(len, buffer.length - position);
+            System.arraycopy(buffer, position, b, off, n);
+            position += n;
+            return n;
+        }
+        @Override public void close() throws IOException { upstream.close(); }
     }
 
     /** The upstream failed mid-reply: {@code body} is an Anthropic error object, which must not be sent as a 200. */
