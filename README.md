@@ -1,10 +1,20 @@
-# vimal-code
+# Vimal Code
 
 Experimental member-attributed streaming gateway. Java 26, Spring Boot 4.1.2,
 TimescaleDB on PostgreSQL 18, Prometheus, and a React + TypeScript frontend. The deployment forwards requests to
 Anthropic using the server-provisioned subscription credential. Mock runtime mode
 and synthetic production records have been retired. Upstream availability and
 successful generation remain subject to the actual provider response.
+
+## Follow a streaming request
+
+A successful HTTP status can arrive before the model has finished generating a response. To see how the gateway distinguishes a complete stream from an interruption, start with the [delivery tests](src/test/java/dev/vimalcode/GatewayDeliveryTest.java).
+
+1. [Request admission](src/main/java/dev/vimalcode/limits/PostgresRequestLimiter.java) coordinates limits across gateway instances using PostgreSQL.
+2. [Gateway delivery](src/main/java/dev/vimalcode/gateway/GatewayService.java) tracks the stream outcome separately from the HTTP status.
+3. [Audit integration tests](src/test/java/dev/vimalcode/AuditKafkaIntegrationTest.java) cover replay and duplicate handling.
+
+For local verification, see [Build and test](#build-and-test). For member setup, see [Member accounts and access approval](#member-accounts-and-access-approval).
 
 ## Administrator guide and MCP
 
@@ -132,7 +142,7 @@ The `/manage` document is served by the application only after validating an act
 admin session. Signed-out or expired sessions redirect to `/`; member accounts get
 403. The document is outside the public static directory, and `/manage.html` is not
 served. The dashboard renews expired browser access automatically; rejected or revoked refresh logins return to sign-in.
-The deployed owner is `vimalkryadav`. The old admin bearer key is disabled whenever
+The old admin bearer key is disabled whenever
 an admin account exists. Account sessions use HttpOnly cookies, not localStorage.
 
 Manage the deployment on the workspace:
