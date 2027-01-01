@@ -151,6 +151,50 @@ class BackupTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'Docker storage'):
                 backup.capacity(1024)
 
+    def fake_docker(self, inventory):
+        """A real `docker` command on PATH that answers like psql, so these tests cover the actual processes."""
+        tool = self.store / 'bin/docker'
+        tool.parent.mkdir(exist_ok=True)
+        tool.write_text('#!' + sys.executable + """
+import pathlib, sys, time
+runs = pathlib.Path(__file__).with_name('runs')
+for line in sys.stdin:
+    if 'pg_export_snapshot' in line: print('0000001B-000039BD-1', flush=True)
+    elif 'to_regclass' in line: print(4, flush=True)
+    elif 'json_build_object' in line:
+        runs.write_text(runs.read_text() + 'x' if runs.exists() else 'x')
+""" + inventory + """
+    elif 'pg_database_size' in line: print(17, flush=True)
+""")
+        tool.chmod(0o755)
+        return patch.dict(backup.os.environ, {'PATH': str(tool.parent), 'VIMAL_CODE_DOCKER_SUDO': '0'})
+
+    def test_queries_run_through_a_real_process(self):
+        with self.fake_docker("        print('[3]', flush=True)"):
+            self.assertEqual('17', backup.sql('c', 'SELECT pg_database_size(current_database());'))
+            self.assertEqual([3], backup.inventory('c'))
+            with backup.snapshot('c') as found:
+                self.assertEqual(('0000001B-000039BD-1', [3], 4), found)
+        self.assertIn('inventorySeconds', json.loads(backup.REPORT.read_text()))
+
+    def test_slow_inventory_is_allowed_then_retried_once_then_reported_as_a_timeout(self):
+        slow = "        time.sleep(1.2); print('[3]', flush=True)"
+        with self.fake_docker(slow), patch.object(backup, 'INVENTORY_SECONDS', 30):
+            with backup.snapshot('c') as found:
+                self.assertEqual([3], found[1])
+        runs = self.store / 'bin/runs'
+        runs.unlink()
+        # The database cancels the statement and psql ends without an answer.
+        with self.fake_docker("        time.sleep(.3); sys.exit(3)"), patch.object(backup, 'INVENTORY_SECONDS', .2):
+            with self.assertRaises(TimeoutError):
+                with backup.snapshot('c'): pass
+        self.assertEqual('xx', runs.read_text())
+        runs.unlink()
+        with self.fake_docker("        sys.exit(3)"):
+            with self.assertRaisesRegex(RuntimeError, 'failed'):
+                with backup.snapshot('c'): pass
+        self.assertEqual('x', runs.read_text())
+
     def test_prune_keeps_first_archive_of_each_month(self):
         october = self.store / 'backup-20261031T010000Z-1234abcd.dump'
         october.write_bytes(b'PGDMPfixture')
