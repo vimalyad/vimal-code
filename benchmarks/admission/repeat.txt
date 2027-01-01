@@ -1,0 +1,6 @@
+base    n=1600 ops/s=225.1 p95_ms=87.69
+indexed n=1600 ops/s=355.1 p95_ms=58.13
+indexed n=1600 ops/s=333.2 p95_ms=63.23
+base    n=1600 ops/s=218.1 p95_ms=89.23
+base    n=1600 ops/s=223.0 p95_ms=79.00
+indexed n=1600 ops/s=343.2 p95_ms=56.52
