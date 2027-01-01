@@ -34,6 +34,8 @@ MIN_FREE = BUDGET["min_free_bytes"]
 # so Docker's filesystem only needs room for the container layer and logs.
 RESTORE_CONTAINER_FREE = 2 * 1024**3
 DUMP_SECONDS = 3600
+INVENTORY_SECONDS = 300
+INVENTORY_ATTEMPTS = 2
 RESTORE_SECONDS = 5400
 LEGACY_TABLES = ('members', 'portal_accounts', 'portal_sessions', 'portal_key_requests',
           'requests', 'request_details', 'request_events', 'gateway_access',
@@ -142,13 +144,22 @@ def source():
     return ids[0], image
 
 
-def sql(container, query, database='meter', tcp=False):
-    return output(['exec', '-i', container, 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1',
-                   '-U', 'meter', '-d', database] + (['-h', '127.0.0.1'] if tcp else []), input=query)
+def sql(container, query, database='meter', tcp=False, timeout=60):
+    return docker(['exec', '-i', container, 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1',
+                   '-v', f'statement_timeout={timeout * 1000}', '-U', 'meter', '-d', database] + (['-h', '127.0.0.1'] if tcp else []), input=query, timeout=timeout + 10).stdout.strip()
 
 
 def inventory(container, version=4):
-    return json.loads(sql(container, inventory_sql(version), tcp=True))
+    started = time.monotonic()
+    for attempt in range(1, INVENTORY_ATTEMPTS + 1):
+        try:
+            value = json.loads(sql(container, inventory_sql(version), tcp=True, timeout=INVENTORY_SECONDS))
+            elapsed = time.monotonic() - started
+            if elapsed > 30: print(f'Backup inventory completed in {elapsed:.1f}s (attempt {attempt}).')
+            return value
+        except (subprocess.TimeoutExpired, TimeoutError, json.JSONDecodeError) as failure:
+            if attempt == INVENTORY_ATTEMPTS: raise TimeoutError('Backup inventory timed out') from failure
+            time.sleep(2)
 
 
 def read_line(process):
@@ -167,7 +178,7 @@ def snapshot(container):
                                      '-U', 'meter', '-d', 'meter'], stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
     try:
-        proc.stdin.write("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET statement_timeout='60s'; SET idle_in_transaction_session_timeout='1000s'; SELECT pg_export_snapshot();\n")
+        proc.stdin.write("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET statement_timeout='300s'; SET idle_in_transaction_session_timeout='1000s'; SELECT pg_export_snapshot();\n")
         proc.stdin.flush()
         identifier = read_line(proc)
         if not re.fullmatch('[0-9A-Fa-f-]+', identifier):
@@ -428,7 +439,7 @@ def main():
             if args.verify_latest or (args.verify and 'archive' in locals()):
                 update_status(lastRestoreState='failed')
             else:
-                update_status(lastAttemptState='failed')
+                update_status(lastAttemptState='failed', lastFailure='backup_inventory_timeout' if isinstance(failure, TimeoutError) else type(failure).__name__)
             # subprocess errors can contain sensitive query data; emit only the exception class.
             print('Backup maintenance failed (' + type(failure).__name__ + '). Review private state and capacity.')
             raise SystemExit(1) from None
