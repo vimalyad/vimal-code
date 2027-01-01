@@ -35,7 +35,6 @@ MIN_FREE = BUDGET["min_free_bytes"]
 RESTORE_CONTAINER_FREE = 2 * 1024**3
 DUMP_SECONDS = 3600
 INVENTORY_SECONDS = 300
-INVENTORY_ATTEMPTS = 2
 RESTORE_SECONDS = 5400
 LEGACY_TABLES = ('members', 'portal_accounts', 'portal_sessions', 'portal_key_requests',
           'requests', 'request_details', 'request_events', 'gateway_access',
@@ -144,26 +143,17 @@ def source():
     return ids[0], image
 
 
-def sql(container, query, database='meter', tcp=False, timeout=60):
-    return docker(['exec', '-i', container, 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1',
-                   '-v', f'statement_timeout={timeout * 1000}', '-U', 'meter', '-d', database] + (['-h', '127.0.0.1'] if tcp else []), input=query, timeout=timeout + 10).stdout.strip()
+def sql(container, query, database='meter', tcp=False, seconds=60):
+    return output(['exec', '-i', container, 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1',
+                   '-U', 'meter', '-d', database] + (['-h', '127.0.0.1'] if tcp else []), input=query, timeout=seconds)
 
 
 def inventory(container, version=4):
-    started = time.monotonic()
-    for attempt in range(1, INVENTORY_ATTEMPTS + 1):
-        try:
-            value = json.loads(sql(container, inventory_sql(version), tcp=True, timeout=INVENTORY_SECONDS))
-            elapsed = time.monotonic() - started
-            if elapsed > 30: print(f'Backup inventory completed in {elapsed:.1f}s (attempt {attempt}).')
-            return value
-        except (subprocess.TimeoutExpired, TimeoutError, json.JSONDecodeError) as failure:
-            if attempt == INVENTORY_ATTEMPTS: raise TimeoutError('Backup inventory timed out') from failure
-            time.sleep(2)
+    return json.loads(sql(container, inventory_sql(version), tcp=True, seconds=INVENTORY_SECONDS))
 
 
-def read_line(process):
-    if not select.select([process.stdout], [], [], 70)[0]:
+def read_line(process, seconds=70):
+    if not select.select([process.stdout], [], [], seconds)[0]:
         raise TimeoutError('Snapshot query timed out')
     line = process.stdout.readline().strip()
     if not line:
@@ -171,14 +161,38 @@ def read_line(process):
     return line
 
 
-@contextmanager
-def snapshot(container):
-    prefix = ['sudo', '-n', 'docker'] if os.environ.get('VIMAL_CODE_DOCKER_SUDO') == '1' else ['docker']
-    proc = subprocess.Popen(prefix + ['exec', '-i', container, 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1',
-                                     '-U', 'meter', '-d', 'meter'], stdin=subprocess.PIPE,
+def read_inventory(process, version):
+    """Counts every row, so it takes longer as the database grows. The database stops it at INVENTORY_SECONDS."""
+    started = time.monotonic()
+    process.stdin.write("SET statement_timeout='%ds';\n%s\n" % (INVENTORY_SECONDS, inventory_sql(version)))
+    process.stdin.flush()
+    try:
+        value = json.loads(read_line(process, INVENTORY_SECONDS + 10))
+    except RuntimeError:
+        # psql reports a cancelled statement only by ending, like any other error.
+        if time.monotonic() - started >= INVENTORY_SECONDS:
+            raise TimeoutError('Backup inventory timed out') from None
+        raise
+    update_status(inventorySeconds=round(time.monotonic() - started, 1))
+    return value
+
+
+def close_snapshot(proc):
+    try:
+        proc.stdin.close()
+        proc.wait(timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        proc.kill()
+        proc.wait()
+    proc.stdout.close()
+
+
+def open_snapshot(container):
+    proc = subprocess.Popen(docker_command(['exec', '-i', container, 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1',
+                                            '-U', 'meter', '-d', 'meter']), stdin=subprocess.PIPE,
                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
     try:
-        proc.stdin.write("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET statement_timeout='300s'; SET idle_in_transaction_session_timeout='1000s'; SELECT pg_export_snapshot();\n")
+        proc.stdin.write("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET statement_timeout='60s'; SET idle_in_transaction_session_timeout='1000s'; SELECT pg_export_snapshot();\n")
         proc.stdin.flush()
         identifier = read_line(proc)
         if not re.fullmatch('[0-9A-Fa-f-]+', identifier):
@@ -188,18 +202,23 @@ def snapshot(container):
         proc.stdin.write("SELECT CASE WHEN to_regclass('portal_refresh_families') IS NULL THEN 2 WHEN to_regclass('capture_blobs') IS NULL THEN 3 ELSE 4 END;\n")
         proc.stdin.flush()
         version = int(read_line(proc))
-        proc.stdin.write(inventory_sql(version) + '\n')
-        proc.stdin.flush()
-        expected = json.loads(read_line(proc))
+        return proc, identifier, read_inventory(proc, version), version
+    except BaseException:
+        close_snapshot(proc)
+        raise
+
+
+@contextmanager
+def snapshot(container):
+    try:
+        proc, identifier, expected, version = open_snapshot(container)
+    except TimeoutError:
+        print('Backup inventory timed out; trying once more.')
+        proc, identifier, expected, version = open_snapshot(container)
+    try:
         yield identifier, expected, version
     finally:
-        try:
-            proc.stdin.close()
-            proc.wait(timeout=10)
-        except (OSError, subprocess.TimeoutExpired):
-            proc.kill()
-            proc.wait()
-        proc.stdout.close()
+        close_snapshot(proc)
 
 
 def digest(path):
@@ -429,7 +448,7 @@ def main():
                     raise RuntimeError('No completed backup is available')
                 _, archive, meta = candidates[-1]
             else:
-                update_status(lastAttemptAt=now(), lastAttemptState='running')
+                update_status(lastAttemptAt=now(), lastAttemptState='running', lastFailure=None)
                 archive, meta = backup()
             if args.verify or args.verify_latest:
                 update_status(lastRestoreAttemptAt=now(), lastRestoreState='running')
@@ -439,7 +458,7 @@ def main():
             if args.verify_latest or (args.verify and 'archive' in locals()):
                 update_status(lastRestoreState='failed')
             else:
-                update_status(lastAttemptState='failed', lastFailure='backup_inventory_timeout' if isinstance(failure, TimeoutError) else type(failure).__name__)
+                update_status(lastAttemptState='failed', lastFailure=type(failure).__name__)
             # subprocess errors can contain sensitive query data; emit only the exception class.
             print('Backup maintenance failed (' + type(failure).__name__ + '). Review private state and capacity.')
             raise SystemExit(1) from None
