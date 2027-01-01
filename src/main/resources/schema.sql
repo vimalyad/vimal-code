@@ -83,6 +83,8 @@ CREATE TABLE IF NOT EXISTS gateway_admissions (
   id VARCHAR(36) PRIMARY KEY, member_id VARCHAR(36) NOT NULL, owner_instance VARCHAR(36) NOT NULL,
   admitted_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, closed BOOLEAN NOT NULL DEFAULT FALSE
 );
+-- Global expiry cleanup has no member predicate, so it needs time as the first key.
+CREATE INDEX IF NOT EXISTS admission_time ON gateway_admissions(admitted_at);
 CREATE INDEX IF NOT EXISTS admission_member_time ON gateway_admissions(member_id,admitted_at);
 CREATE TABLE IF NOT EXISTS auth_attempts (id VARCHAR(36) PRIMARY KEY, subject_hash VARCHAR(64) NOT NULL, attempted_at BIGINT NOT NULL);
 CREATE INDEX IF NOT EXISTS auth_attempt_time ON auth_attempts(attempted_at);
