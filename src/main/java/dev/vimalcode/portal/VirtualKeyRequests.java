@@ -1,5 +1,6 @@
 package dev.vimalcode.portal;
 
+import dev.vimalcode.security.ViewerAccess;
 import dev.vimalcode.administration.AdminActionAudit;
 import dev.vimalcode.broker.BrokerStore;
 import jakarta.servlet.http.HttpServletRequest;
@@ -66,7 +67,7 @@ public class VirtualKeyRequests {
     }
 
     public List<Review> review(String adminId, String state) {
-        requireRole(adminId, "admin");
+        if (!accounts.byId(adminId).map(account -> ViewerAccess.ROLE.equals(account.role())).orElse(false)) requireRole(adminId, "admin");
         String order = switch (state) {
             case "pending" -> "r.requested_at, r.id";
             case "approved_awaiting_provisioning", "rejected", "active", "revoked" -> "r.decided_at DESC, r.id DESC";

@@ -346,6 +346,59 @@ class PortalFlowTest {
             assertThat(mvc.perform(get("/manage").cookie(new Cookie("meter_session","invalid"))).andReturn().getResponse().getStatus()).isEqualTo(303);
         } finally { jdbc.update("UPDATE portal_accounts SET role='member' WHERE id=?",owner.id()); }
     }
+    /** Walks every mapping in the application, so an endpoint added later is covered without changing this test. */
+    @Test void viewOnlyAdministratorReadsListedPagesAndNothingElse() throws Exception {
+        Login viewer=register(),member=register();
+        jdbc.update("UPDATE portal_accounts SET role='viewer' WHERE id=?",viewer.id());
+        try {
+            assertThat(mvc.perform(get("/manage").cookie(viewer.cookie())).andReturn().getResponse().getStatus()).isEqualTo(200);
+            var mappings=context.getBean("requestMappingHandlerMapping",
+                    org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+            int refused=0;var opened=new TreeSet<String>();
+            for(var info:mappings.getHandlerMethods().keySet()) for(String pattern:info.getPatternValues()) {
+                boolean portal=pattern.startsWith("/portal/api/");
+                if(!pattern.startsWith("/admin") && !portal) continue;
+                String path=pattern.replaceAll("\\{[^/]+}",viewer.id());
+                var methods=info.getMethodsCondition().getMethods();
+                assertThat(methods).as(pattern).isNotEmpty();
+                for(var method:methods) {
+                    String name=method.name();
+                    if(portal && (name.equals("GET") || Set.of("/portal/api/logout","/portal/api/register","/portal/api/login",
+                            "/portal/api/refresh","/portal/api/password/forgot","/portal/api/password/complete").contains(path))) continue;
+                    // Valid verification headers: only the role may be what refuses this.
+                    int status=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request(org.springframework.http.HttpMethod.valueOf(name),path).servletPath(path).cookie(viewer.cookie())
+                            .header("X-Portal-Request","1").header("X-CSRF-Token",viewer.csrf()).contentType("application/json").content("{}"))
+                            .andReturn().getResponse().getStatus();
+                    if(!portal && ViewerAccess.allows(name,path)) { assertThat(name).isEqualTo("GET");assertThat(status).as(path).isNotIn(401,403);opened.add(pattern); }
+                    else { assertThat(status).as(name+" "+path).isEqualTo(403);refused++; }
+                }
+            }
+            assertThat(refused).isGreaterThan(60);assertThat(opened).hasSizeGreaterThan(25)
+                    .contains("/admin/members","/admin/request-search","/admin/virtual-key-requests","/admin/api/profiles/{id}");
+            // Prompts, replies, keys and other people's sessions, by name.
+            for(String path:List.of("/admin/request-search/x","/admin/request-search/x/content","/admin/request-search/x/summary",
+                    "/admin/request-search/x/session-summary","/admin/requests","/admin/requests/x","/admin/requests/x/events","/admin/requests/x/export",
+                    "/admin/members/x/key","/admin/broker/keys/x/secret","/admin/accounts/x/sessions","/admin/access","/admin/members/x","/admin/unknown"))
+                assertThat(mvc.perform(get(path).cookie(viewer.cookie())).andReturn().getResponse().getStatus()).as(path).isEqualTo(403);
+            for(String path:List.of("/admin/members","/admin/usage-overview"))
+                assertThat(mvc.perform(get(path).cookie(member.cookie())).andReturn().getResponse().getStatus()).isEqualTo(403);
+            assertThat(write(viewer,"/logout",Map.of()).getResponse().getStatus()).isEqualTo(200);
+            assertThat(mvc.perform(get("/admin/members").cookie(viewer.cookie())).andReturn().getResponse().getStatus()).isEqualTo(401);
+        } finally { jdbc.update("UPDATE portal_accounts SET role='member' WHERE id=?",viewer.id()); }
+    }
+    @Test void viewOnlyAdministratorNeverSeesSessionSummaryText() throws Exception {
+        Login viewer=register();String session="viewer-"+UUID.randomUUID();
+        var member=members.create("Viewer summary",10,1);Object at=java.sql.Timestamp.from(Instant.now());
+        jdbc.update("INSERT INTO session_summaries(member_id,session_id,first_request_at,last_request_at,request_count,status,summary,last_error) VALUES(?,?,?,?,1,'failed','secret topic','secret error')",
+                member.member().id(),session,at,at);
+        jdbc.update("UPDATE portal_accounts SET role='viewer' WHERE id=?",viewer.id());
+        try {
+            String body=mvc.perform(get("/admin/sessions").cookie(viewer.cookie())).andReturn().getResponse().getContentAsString();
+            assertThat(body).contains(session,"Hidden for view-only access").doesNotContain("secret topic","secret error");
+            jdbc.update("UPDATE portal_accounts SET role='admin' WHERE id=?",viewer.id());
+            assertThat(mvc.perform(get("/admin/sessions").cookie(viewer.cookie())).andReturn().getResponse().getContentAsString()).contains("secret topic");
+        } finally { jdbc.update("UPDATE portal_accounts SET role='member' WHERE id=?",viewer.id());jdbc.update("DELETE FROM session_summaries WHERE session_id=?",session); }
+    }
     @Test void auditLabelsMcpBridgesFromBeforeAndAfterTheRename() throws Exception {
         Login owner=register();
         for(String header:List.of("X-Vimal-Code-Client","X-Control-Usage-Client","X-Other")) {

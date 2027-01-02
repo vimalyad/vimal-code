@@ -47,6 +47,12 @@ public class AdminAuthFilter extends OncePerRequestFilter {
                 catch(ResponseStatusException e) { reject(response,401);return; }
                 var account=accounts.byId(accountId);
                 if(account.isEmpty()) { reject(response,401);return; }
+                if(ViewerAccess.ROLE.equals(account.get().role())) {
+                    if(!ViewerAccess.allows(request.getMethod(),path)) { reject(response,403);return; }
+                    request.setAttribute(ViewerAccess.ATTRIBUTE,true);
+                    request.setAttribute(PortalAuthFilter.ACCOUNT,accountId);
+                    chain.doFilter(request,response);return;
+                }
                 if(!account.get().role().equals("admin")) {
                     int status=path.equals("/admin/api/managed-keys") || path.startsWith("/admin/api/managed-keys/") ? 404 : 403;
                     reject(response,status);return;

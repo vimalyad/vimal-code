@@ -1,5 +1,6 @@
 package dev.vimalcode.summaries;
 
+import dev.vimalcode.security.ViewerAccess;
 import dev.vimalcode.administration.AdminActionAudit;
 import dev.vimalcode.domain.RequestSource;
 import dev.vimalcode.portal.PortalAuthFilter;
@@ -32,15 +33,21 @@ public class SessionSummaryController {
     }
 
     @GetMapping("/sessions")
-    public List<Map<String, Object>> sessions(@RequestParam(defaultValue = "7") int days, @RequestParam(defaultValue = "") String memberId) {
+    public List<Map<String, Object>> sessions(@RequestParam(defaultValue = "7") int days, @RequestParam(defaultValue = "") String memberId, HttpServletRequest request) {
         if (days < 1 || days > 30 || memberId.length() > 36) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        return jdbc.queryForList("""
+        var rows = jdbc.queryForList("""
             SELECT s.member_id AS "memberId",m.name AS "memberName",s.session_id AS "sessionId",s.first_request_at AS "firstRequestAt",
             s.last_request_at AS "lastRequestAt",s.request_count AS "requestCount",s.status,s.summary,s.category,s.model,
             s.cost_usd AS "costUsd",s.last_error AS "lastError",s.summarized_through AS "summarizedThrough",s.updated_at AS "updatedAt"
             FROM session_summaries s LEFT JOIN members m ON m.id=s.member_id
             WHERE s.last_request_at>=? AND (?='' OR s.member_id=?) ORDER BY s.last_request_at DESC LIMIT 500
             """, Timestamp.from(Instant.now().minus(Duration.ofDays(days))), memberId, memberId);
+        // A summary describes what was said, so a view-only administrator sees that it exists but not its text.
+        if (request.getAttribute(ViewerAccess.ATTRIBUTE) != null) rows.forEach(row -> {
+            if (row.get("summary") != null) row.put("summary", "Hidden for view-only access");
+            row.put("lastError", null);
+        });
+        return rows;
     }
 
     /** Read only: summary generation and retry timing belong to the scheduled summarizer. */
