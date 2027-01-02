@@ -123,7 +123,7 @@ export function Header({
       </a>
       <header className="hdr">
         <div className="hdr-top">
-          <a className="logo" href={destinations ? '/manage' : '/'}>
+          <a className="logo" href={destinations ? '#/overview' : '/'}>
             <Logo />
             vimal-code
           </a>

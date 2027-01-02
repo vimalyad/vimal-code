@@ -1,5 +1,5 @@
 import { Figure } from '../shared/Figure';
-import { whileIssuingKey } from '../shared/keyNavigation';
+import { whileIssuingAdminKey } from '../shared/keyNavigation';
 import {Box,BoxHeader,ResponsiveTable,EmptyState} from '../shared/design'
 export {Stat,Segmented as Segments} from '../shared/design'
 export { Select } from '../shared/Select';
@@ -78,8 +78,7 @@ export function useMutation() {
     active.current = true; setBusy(true); setError('');
     const send = () => api<T>(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     try {
-      return method === 'POST' && path.startsWith('/admin/api/managed-keys/')
-        ? await whileIssuingKey(send) : await send();
+      return await whileIssuingAdminKey(path, method, send);
     }
     catch (failure) { if (mounted.current) setError(failure instanceof Error ? failure.message : 'Change failed'); throw failure; }
     finally { active.current = false; if (mounted.current) setBusy(false); }

@@ -1,7 +1,8 @@
 import { nextNumberedName, subscriptionAccountDefaults } from '../src/shared/formDefaults.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { keepKeysMounted, whileIssuingKey } from '../src/shared/keyNavigation.ts';
+import { readFile } from 'node:fs/promises';
+import { keepKeysMounted, whileIssuingAdminKey, whileIssuingKey } from '../src/shared/keyNavigation.ts';
 import { reservationFields, supportsReservation } from '../src/admin/reservation.ts';
 
 test('Back during key issuance restores the issuing page without storing a reveal or locking later navigation', async t => {
@@ -27,6 +28,32 @@ test('Back during key issuance restores the issuing page without storing a revea
   assert.equal(keepKeysMounted(), false);
   assert.equal(location.hash, '#/overview');
   assert.deepEqual(pushes[1], [null, '', '#/settings/managed-keys/m1']);
+});
+
+test('admin Direct API key creation keeps its page mounted until the key arrives', async t => {
+  const issuing = '#/settings/virtual-keys';
+  globalThis.location = { hash: issuing };
+  globalThis.history = { pushState(_state, _title, hash) { location.hash = hash; } };
+  t.after(() => { delete globalThis.location; delete globalThis.history; });
+  const response = Promise.withResolvers();
+
+  const created = whileIssuingAdminKey('/admin/direct-api-keys', 'POST', () => response.promise);
+  location.hash = '#/overview';
+  assert.equal(keepKeysMounted(), true);
+  assert.equal(location.hash, issuing);
+  response.resolve({ key: 'one-time fixture' });
+  assert.deepEqual(await created, { key: 'one-time fixture' });
+  location.hash = '#/overview';
+  assert.equal(keepKeysMounted(), false);
+  assert.equal(location.hash, '#/overview');
+});
+
+test('the Admin logo uses the guarded Overview fragment', async () => {
+  const shell = await readFile(new URL('../src/shared/design/Shell.tsx', import.meta.url), 'utf8');
+  const logo = shell.match(/<a className="logo" href=\{destinations \? '([^']+)' : '([^']+)'\}>/);
+  assert.ok(logo, 'Expected the header logo link');
+  assert.equal(logo[1], '#/overview');
+  assert.equal(logo[2], '/');
 });
 
 test('only extra subscriptions can be reserved and hidden thresholds cannot invalidate a save', () => {
