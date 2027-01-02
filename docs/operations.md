@@ -73,12 +73,12 @@ calendar month are retained; monthly archives are never pruned. This can retain 
 beyond its active-database retention period; do not treat database chunk deletion
 as deletion from backups. A failed restore preserves the previous verified copy.
 
-Storage limits fail closed and are validated together in `deploy/backup-budget.json`: 16 GiB per archive, 100 GiB total archive-directory
-budget, source database at most 32 GiB, and at least 16 GiB free filesystem space
+Storage limits fail closed and are validated together in `deploy/backup-budget.json`: 24 GiB per archive, 160 GiB total archive-directory
+budget, source database at most 64 GiB, and at least 32 GiB free filesystem space
 with additional room based on database size. Crossing a limit produces an alert;
 it does not delete unverified or unrelated operator files to make room. The store must fit four retained archives, an older protected verified copy, and a pending archive plus metadata overhead. Review these coupled limits before sustained volume outgrows them. The restore drill remains limited to 1 GiB and one CPU; a larger bound does not prove every possible archive at that bound has been rehearsed.
 
-The archive ceiling was increased after a real dump exceeded 2 GiB, and again in November 2026 when the database passed 20 GiB (archives are about 0.6× the database size). The store budget grows with it: four retained archives, one protected verified archive, and one pending archive require up to 96 GiB plus manifest overhead. These are ceilings, not preallocated space. Each run still checks current free space on both filesystems before dumping or restoring.
+The archive ceiling was increased after a real dump exceeded 2 GiB, and again in November 2026 when the database passed 20 GiB (archives were then about 0.6× the database size). The store budget grows with it: four retained archives, one protected verified archive, and one pending archive require up to 144 GiB plus manifest overhead. In January 2027 the database limit went from 32 to 64 GiB, when the database was 18.5 GiB, growing about 1 GiB a day, and archives were about 0.27× its size. The restore time limit went from 90 minutes to three hours with it. These are ceilings, not preallocated space. Each run still checks current free space on both filesystems before dumping or restoring.
 
 The restore drill writes its isolated database to `restore-scratch/` inside the backup directory, on the backup filesystem, so it needs about twice the source database size free there. Docker's filesystem only needs 2 GiB for the drill container. The scratch directory is emptied before and after each drill by a network-less container of the same image, because its files belong to the container's postgres user.
 

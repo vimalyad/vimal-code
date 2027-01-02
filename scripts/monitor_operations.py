@@ -247,7 +247,7 @@ LABELS = {'gateway': 'The gateway is not ready', 'prometheus': 'Metrics collecti
           'audit_guard': 'The gateway may refuse requests: audit storage is not ready', 'upstream_auth': 'A provider is rejecting our login',
           'disk': 'The disk is nearly full', 'backup': 'The daily database backup failed or is late', 'restore': 'The weekly restore test failed or is late',
           'backup_capacity': 'Backup space is running low', 'body_integrity': 'A stored request body failed its check',
-          'growth_runway': 'Storage will run out within two weeks', 'offsite_backup': 'The Google Drive backup copy failed or is late',
+          'growth_runway': 'The database will reach its backup size limit, or the disk will fill up, within two weeks', 'offsite_backup': 'The Google Drive backup copy failed or is late',
           'offsite_archive': 'The nightly Google Drive archive failed or is late',
           'wal_backup': 'Continuous backup stopped, or its restore test failed', 'codex_logins': 'A Codex login is about to expire'}
 

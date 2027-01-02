@@ -70,7 +70,7 @@ class BackupTest(unittest.TestCase):
             return 'test-container'
         with patch.object(backup, 'output', side_effect=output), patch.object(backup, 'docker', side_effect=command), \
                 patch.object(backup, 'sql', return_value='1'), patch.object(backup, 'inventory', return_value={'requests': 0}), \
-                patch.object(backup.shutil, 'disk_usage', return_value=type('Disk', (), {'free': 80 * 1024**3})()):
+                patch.object(backup.shutil, 'disk_usage', return_value=type('Disk', (), {'free': 160 * 1024**3})()):
             with self.assertRaisesRegex(RuntimeError, 'inventory'):
                 backup.restore(archive, meta)
         run = next(c for c in commands if c[:2] == ['run', '-d'])
@@ -94,7 +94,7 @@ class BackupTest(unittest.TestCase):
         archive, meta = self.archive()
         with patch.object(backup, 'output', return_value='test-container'), patch.object(backup, 'docker'), \
                 patch.object(backup, 'sql', return_value='1'), patch.object(backup, 'inventory', return_value=meta['inventory']), \
-                patch.object(backup.shutil, 'disk_usage', return_value=type('Disk', (), {'free': 80 * 1024**3})()):
+                patch.object(backup.shutil, 'disk_usage', return_value=type('Disk', (), {'free': 160 * 1024**3})()):
             backup.restore(archive, meta)
         self.assertEqual('ok', json.loads(backup.REPORT.read_text())['lastRestoreState'])
         self.assertIn('verifiedAt', json.loads(archive.with_suffix('.json').read_text()))
@@ -136,7 +136,7 @@ class BackupTest(unittest.TestCase):
     def test_restore_needs_backup_filesystem_space_for_restored_cluster(self):
         archive, meta = self.archive()
         meta['databaseBytes'] = 20 * 1024**3
-        with patch.object(backup.shutil, 'disk_usage', return_value=type('Disk', (), {'free': 30 * 1024**3})()), \
+        with patch.object(backup.shutil, 'disk_usage', return_value=type('Disk', (), {'free': 35 * 1024**3})()), \
                 patch.object(backup, 'docker') as docker, patch.object(backup, 'output') as output:
             with self.assertRaisesRegex(RuntimeError, 'Insufficient restore space'):
                 backup.restore(archive, meta)
@@ -243,7 +243,7 @@ for line in sys.stdin:
         with self.assertRaises(ValueError): backup.inventory_sql(5)
         archive, meta = self.archive()
         with patch.object(backup,'output',return_value='owned-restore'),patch.object(backup,'docker'), \
-                patch.object(backup.shutil,'disk_usage',return_value=type('Disk',(),{'free':80*1024**3})()), \
+                patch.object(backup.shutil,'disk_usage',return_value=type('Disk',(),{'free':160*1024**3})()), \
                 patch.object(backup,'sql',return_value='1'),patch.object(backup,'inventory',return_value=meta['inventory']) as inv:
             backup.restore(archive,meta)
         inv.assert_called_once_with('owned-restore',1)
@@ -270,7 +270,7 @@ for line in sys.stdin:
         backup.write_json(archive.with_suffix('.json'),meta)
         with archive.open('r+b') as handle: handle.truncate(int(backup.MAX_ARCHIVE * .85))
         with patch.object(backup,'source',return_value=('source','image')),patch.object(backup,'sql',return_value='1000'), \
-                patch.object(backup.shutil,'disk_usage',return_value=type('Disk',(),{'free':20*1024**3})()),patch.object(backup,'prune') as prune:
+                patch.object(backup.shutil,'disk_usage',return_value=type('Disk',(),{'free':40*1024**3})()),patch.object(backup,'prune') as prune:
             result=backup.capacity_report()
         self.assertEqual(result['status'],'warning')
         self.assertEqual(result['rows'][0]['state'],'warning')

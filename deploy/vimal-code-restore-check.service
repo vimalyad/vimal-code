@@ -9,7 +9,7 @@ WorkingDirectory=/home/coder/vimal-code-deploy
 Environment=VIMAL_CODE_DOCKER_SUDO=1
 Environment=VIMAL_CODE_BACKUP_DIR=/home/coder/vimal-code-backups
 ExecStart=/usr/bin/python3 /home/coder/vimal-code-deploy/scripts/backup_database.py --verify-latest
-TimeoutStartSec=6600
+TimeoutStartSec=12600
 UMask=0077
 Nice=10
 IOSchedulingClass=idle
