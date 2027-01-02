@@ -221,7 +221,7 @@ export default function AdminApp() {
     Promise.all([getSession(abort.signal), preload(resolveRoute(location.hash).page)])
       .then(([value]) => {
         if (!current) return;
-        if (value.user.role !== 'admin') {
+        if (value.user.role === 'member') {
           location.replace('/');
           return;
         }
@@ -305,6 +305,7 @@ export default function AdminApp() {
         <>
           <main id="admin-content" className="page" tabIndex={-1}>
             <Notice error>{logout.error}</Notice>
+            {session.user.role === 'viewer' && <Notice>View only. This account can open pages but can’t change anything or read prompts.</Notice>}
             {page !== 'settings/my-account' && <EmailReminder user={session.user} href={link('settings/my-account')} />}
             {section === 'usage' && <Tabs label="Usage views" items={usage} current={page} />}
             <div className={section === 'settings' ? 'with-side' : undefined}>

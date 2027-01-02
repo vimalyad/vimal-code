@@ -4,6 +4,7 @@ import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import java.io.IOException;
 import java.util.*;
+import dev.vimalcode.security.ViewerAccess;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -14,7 +15,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class PortalAuthFilter extends OncePerRequestFilter {
     public static final String COOKIE="meter_session", REFRESH="meter_refresh", TICKET="meter_password_ticket", ACCOUNT="portal.account";
     private final SessionService sessions;
-    public PortalAuthFilter(SessionService sessions) { this.sessions=sessions; }
+    private final AccountRepository accounts;
+    public PortalAuthFilter(SessionService sessions,AccountRepository accounts) { this.sessions=sessions;this.accounts=accounts; }
     public static String cookie(HttpServletRequest req) {
         return cookie(req,COOKIE);
     }
@@ -41,6 +43,9 @@ public class PortalAuthFilter extends OncePerRequestFilter {
             try { req.setAttribute(ACCOUNT,sessions.authenticate(raw)); }
             catch(ResponseStatusException e) { reject(res,401); return; }
             if(write && !PortalTokens.equal(sessions.csrf(raw),req.getHeader("X-CSRF-Token"))) { reject(res,403); return; }
+            // A view-only administrator changes nothing, not even their own account.
+            if(write && !path.equals("/portal/api/logout") && accounts.byId((String)req.getAttribute(ACCOUNT))
+                    .filter(account->ViewerAccess.ROLE.equals(account.role())).isPresent()) { reject(res,403); return; }
         }
         chain.doFilter(req,res);
     }

@@ -1,4 +1,4 @@
-export interface User { id: string; username: string; displayName: string; role: 'admin' | 'member'; email?: string | null }
+export interface User { id: string; username: string; displayName: string; role: 'admin' | 'viewer' | 'member'; email?: string | null }
 export interface Session { user: User; csrfToken: string; accessExpiresIn?: number; passwordChangeRequired?: boolean }
 let csrf = '', generation = 0;
 let refreshing: Promise<Session> | null = null;

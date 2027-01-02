@@ -12,6 +12,7 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
+import dev.vimalcode.security.ViewerAccess;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -32,7 +33,7 @@ public class AdminPageController {
             return ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create("/"))
                     .cacheControl(CacheControl.noStore()).build();
         }
-        if (!accounts.byId(accountId).map(account->account.role().equals("admin")).orElse(false))
+        if (!accounts.byId(accountId).map(account->account.role().equals("admin") || account.role().equals(ViewerAccess.ROLE)).orElse(false))
             return ResponseEntity.status(HttpStatus.FORBIDDEN).cacheControl(CacheControl.noStore()).build();
         return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).cacheControl(CacheControl.noStore())
                 .body(document());

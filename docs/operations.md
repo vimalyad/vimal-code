@@ -360,3 +360,21 @@ Use `scripts/rename_server.py check --sha FULL_SHA --worker-image IMAGE_ID` from
 Run the same command with `run` instead of `check` and add `--yes`. Inspect `status` after any interruption; `run --yes` resumes. `rollback --yes` uses the same volumes and retains writes processed since cutover. Keep automated releases paused until you accept the cutover or finish rollback. Keep the stopped original containers for rollback, and only use `finish --yes` after explicitly accepting that this rollback path will be closed. Never run `compose down -v`, or move the Docker data directory.
 
 The tunnel unit and listener remain unchanged; the old runtime path still resolves. The Mac's watcher also continues to read the old deployment report path through a compatibility link. Do not remove the links until external readers have moved. Do not start another tunnel to change its name. On a future workspace stop, recovery installs the renamed unit if the old process is no longer present; retire the old unit before allowing both to start on boot. Kafka topic/group, the `control_usage_wal` physical replication slot, volume names, historical backup formats and Drive folder paths are intentionally unchanged.
+
+## View-only administrator
+
+A `viewer` account opens the admin console without being able to change anything. It exists for the automatic checks of
+the live console. The server allows only the addresses listed in `ViewerAccess`; every other admin address, every change
+and every new endpoint is refused until it is added there. Captured prompts and replies, request details, keys and
+other people's sessions are never listed, and session summaries are returned without their text. The single-administrator
+rule is unchanged.
+
+Create the account with the normal sign-up form, do not request workspace access for it, then run once on the server:
+
+```sql
+UPDATE portal_accounts SET role='viewer'
+ WHERE username='<name>' AND role='member'
+   AND NOT EXISTS (SELECT 1 FROM portal_key_requests k WHERE k.account_id=portal_accounts.id);
+```
+
+To stop it, disable its login under **Settings → Portal accounts & sessions**, like any member's.

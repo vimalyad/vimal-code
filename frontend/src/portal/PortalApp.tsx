@@ -137,7 +137,7 @@ export default function PortalApp() {
     setAccess(null);
     setCsrf(value.csrfToken);
     setSession(value);
-    if (value.user.role === 'admin') {
+    if (value.user.role !== 'member') {
       location.replace('/manage' + location.hash);
       return false;
     }
@@ -194,7 +194,7 @@ export default function PortalApp() {
       await refresh();
     });
   }
-  const redirect = session?.user.role === 'admin';
+  const redirect = Boolean(session && session.user.role !== 'member');
   const waiting = loading || redirect || Boolean(session && !access && busy);
   return (
     <>
