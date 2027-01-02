@@ -136,7 +136,7 @@ class BackupTest(unittest.TestCase):
     def test_restore_needs_backup_filesystem_space_for_restored_cluster(self):
         archive, meta = self.archive()
         meta['databaseBytes'] = 20 * 1024**3
-        with patch.object(backup.shutil, 'disk_usage', return_value=type('Disk', (), {'free': 30 * 1024**3})()), \
+        with patch.object(backup.shutil, 'disk_usage', return_value=type('Disk', (), {'free': 35 * 1024**3})()), \
                 patch.object(backup, 'docker') as docker, patch.object(backup, 'output') as output:
             with self.assertRaisesRegex(RuntimeError, 'Insufficient restore space'):
                 backup.restore(archive, meta)
