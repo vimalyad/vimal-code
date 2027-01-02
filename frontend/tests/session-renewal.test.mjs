@@ -67,6 +67,20 @@ test('opening the site after the access cookie expires takes one check and one r
   assert.deepEqual(await api('/admin/status'), { ok: true });
 }));
 
+test('a signed-out visitor reaches sign-in after a dropped session request', () => inBrowser(async (server) => {
+  const { getSession } = await openTab();
+  server.jar.refresh = '';
+  globalThis.fetch = async (path, options) => {
+    if (!server.calls.length && path === '/portal/api/session') {
+      server.calls.push('session');
+      throw new TypeError('Failed to fetch');
+    }
+    return server.fetch(path, options);
+  };
+  await assert.rejects(getSession(), (error) => error.status === 401);
+  assert.deepEqual(server.calls, ['session', 'session', 'refresh']);
+}));
+
 test('without locks between tabs the session is checked again before rotating', () => inBrowser(async (server) => {
   const { getSession } = await openTab();
   await getSession();
@@ -106,6 +120,7 @@ test('a lost refresh response keeps the login and a prompt retry receives the sa
   const { getSession, api } = await openTab();
   server.lose = 1;
   await assert.rejects(getSession(), TypeError);
+  assert.deepEqual(server.calls, ['session', 'refresh']);
   assert.deepEqual(server.events, []);
   server.now = 20;
   assert.equal((await getSession()).csrfToken, 'family');

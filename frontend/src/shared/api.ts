@@ -38,7 +38,15 @@ function send(path: string, options: RequestInit = {}) {
   headers.set('X-Portal-Request', '1'); headers.set('X-Portal-Persistent', '1');
   headers.set('X-CSRF-Token', csrf);
   if (options.body !== undefined) headers.set('Content-Type', 'application/json');
-  return fetch(path, { ...options, headers, credentials: 'same-origin', cache: 'no-store' });
+  const request: RequestInit = { ...options, headers, credentials: 'same-origin', cache: 'no-store' };
+  const response = fetch(path, request);
+  if (path !== '/portal/api/session' || (options.method ?? 'GET').toUpperCase() !== 'GET') return response;
+  return response.catch(async (error: unknown) => {
+    if (!(error instanceof TypeError) || request.signal?.aborted) throw error;
+    await new Promise(resolve => setTimeout(resolve, 250));
+    request.signal?.throwIfAborted();
+    return fetch(path, request);
+  });
 }
 function failure(response: Response, path: string) {
   const key = response.status + ' ' + path.replace(/^(\/admin\/accounts\/)[^/]+(\/email)$/, '$1*$2');
