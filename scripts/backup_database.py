@@ -35,7 +35,7 @@ MIN_FREE = BUDGET["min_free_bytes"]
 RESTORE_CONTAINER_FREE = 2 * 1024**3
 DUMP_SECONDS = 3600
 INVENTORY_SECONDS = 300
-RESTORE_SECONDS = 5400
+RESTORE_SECONDS = 10800
 LEGACY_TABLES = ('members', 'portal_accounts', 'portal_sessions', 'portal_key_requests',
           'requests', 'request_details', 'request_events', 'gateway_access',
           'request_assessments', 'provider_quota_snapshots', 'subscription_invoices')

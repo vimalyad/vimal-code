@@ -1,8 +1,8 @@
 {
-  "max_archive_bytes": 17179869184,
-  "max_database_bytes": 34359738368,
-  "max_store_bytes": 107374182400,
-  "min_free_bytes": 17179869184,
+  "max_archive_bytes": 25769803776,
+  "max_database_bytes": 68719476736,
+  "max_store_bytes": 171798691840,
+  "min_free_bytes": 34359738368,
   "retain_completed": 4,
   "warning_percent": 80,
   "restore_memory_mib": 1024,
